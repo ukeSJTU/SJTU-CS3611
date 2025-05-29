@@ -28,7 +28,7 @@ dev = [
 ]
 
 [project.scripts]
-server = "src.server.main:main_async"
+server = "src.server.main:run_server_main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src"]
