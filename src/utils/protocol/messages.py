@@ -13,7 +13,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator
 
 from .enums import MessageType
 from .payloads import (
@@ -50,6 +50,16 @@ class BaseMessageEnvelope(BaseModel):
     token: Optional[str] = None  # Authentication token
     correlation_id: Optional[uuid.UUID] = None  # For request-response correlation
     payload: Any  # Will be overridden by specific message types
+
+    @field_serializer("message_id", "correlation_id")
+    def serialize_uuid(self, value: Optional[uuid.UUID]) -> Optional[str]:
+        """Serialize UUID field to string"""
+        return str(value) if value is not None else None
+
+    @field_serializer("timestamp")
+    def serialize_timestamp(self, value: datetime) -> str:
+        """Serialize datetime to ISO format string"""
+        return value.isoformat()
 
     @field_validator("timestamp", mode="before")
     @classmethod
