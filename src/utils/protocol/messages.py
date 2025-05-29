@@ -1,0 +1,152 @@
+"""
+Protocol Message Envelope Models
+
+This module defines the message envelope models that wrap payload data
+with common metadata fields like message_id, timestamp, token, etc.
+
+All messages inherit from BaseMessageEnvelope and use Literal types
+for the discriminated union pattern that allows automatic parsing
+based on the 'type' field.
+"""
+
+import uuid
+from datetime import UTC, datetime
+from typing import Any, Literal, Optional
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from .enums import MessageType
+from .payloads import (
+    ErrorResponsePayload,
+    LoginRequestPayload,
+    LoginResponsePayload,
+    LogoutRequestPayload,
+    LogoutResponsePayload,
+    RegisterRequestPayload,
+    RegisterResponsePayload,
+)
+
+
+class BaseMessageEnvelope(BaseModel):
+    """
+    Base envelope class for all messages in the protocol.
+
+    This class provides common fields for all messages:
+    - message_id: Unique identifier for the message
+    - type: Message type (discriminator field for parsing)
+    - timestamp: When the message was created (in UTC)
+    - token: Optional authentication token for authenticated requests
+    - correlation_id: Optional ID to correlate requests with responses
+
+    All specific message types inherit from this class and add their
+    specific payload field.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    message_id: uuid.UUID = Field(default_factory=uuid.uuid4)
+    type: MessageType  # Discriminator field
+    timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    token: Optional[str] = None  # Authentication token
+    correlation_id: Optional[uuid.UUID] = None  # For request-response correlation
+    payload: Any  # Will be overridden by specific message types
+
+    @field_validator("timestamp", mode="before")
+    @classmethod
+    def ensure_utc_timestamp(cls, value: Any) -> datetime:
+        """
+        Ensures that all timestamps are properly converted to UTC.
+
+        Handles:
+        - ISO 8601 string timestamps (with or without 'Z' suffix)
+        - datetime objects (with or without timezone)
+
+        Args:
+            value: The timestamp value to validate/convert
+
+        Returns:
+            A datetime object in UTC timezone
+
+        Raises:
+            ValueError: If the timestamp format is invalid
+        """
+        if isinstance(value, str):
+            try:
+                # Handle 'Z' for UTC explicitly for wider compatibility
+                if value.endswith("Z"):
+                    dt = datetime.fromisoformat(value[:-1] + "+00:00")
+                else:
+                    dt = datetime.fromisoformat(value)
+            except ValueError:
+                raise ValueError("Invalid ISO 8601 timestamp format")
+
+            if dt.tzinfo is None:
+                return dt.replace(tzinfo=UTC)
+            return dt.astimezone(UTC)
+        if isinstance(value, datetime):
+            if value.tzinfo is None:
+                return value.replace(tzinfo=UTC)
+            return value.astimezone(UTC)
+        # If it's already a datetime object from default_factory, it should be fine
+        if not isinstance(value, datetime):  # Should not happen with default_factory
+            raise ValueError("Timestamp must be a datetime object or ISO 8601 string")
+        return value
+
+
+# --- Authentication & User Management Messages ---
+
+
+class RegisterRequestMessage(BaseMessageEnvelope):
+    """Message envelope for registration requests."""
+
+    type: Literal[MessageType.REGISTER_REQUEST] = MessageType.REGISTER_REQUEST
+    payload: RegisterRequestPayload
+
+
+class RegisterResponseMessage(BaseMessageEnvelope):
+    """Message envelope for registration responses."""
+
+    type: Literal[MessageType.REGISTER_RESPONSE] = MessageType.REGISTER_RESPONSE
+    payload: RegisterResponsePayload
+
+
+class LoginRequestMessage(BaseMessageEnvelope):
+    """Message envelope for login requests."""
+
+    type: Literal[MessageType.LOGIN_REQUEST] = MessageType.LOGIN_REQUEST
+    payload: LoginRequestPayload
+
+
+class LoginResponseMessage(BaseMessageEnvelope):
+    """
+    Message envelope for login responses.
+
+    Note: The session token is set in the BaseMessageEnvelope.token field.
+    """
+
+    type: Literal[MessageType.LOGIN_RESPONSE] = MessageType.LOGIN_RESPONSE
+    payload: LoginResponsePayload
+
+
+class LogoutRequestMessage(BaseMessageEnvelope):
+    """Message envelope for logout requests."""
+
+    type: Literal[MessageType.LOGOUT_REQUEST] = MessageType.LOGOUT_REQUEST
+    payload: LogoutRequestPayload
+
+
+class LogoutResponseMessage(BaseMessageEnvelope):
+    """Message envelope for logout responses."""
+
+    type: Literal[MessageType.LOGOUT_RESPONSE] = MessageType.LOGOUT_RESPONSE
+    payload: LogoutResponsePayload
+
+
+# --- Error Response Message ---
+
+
+class ErrorResponseMessage(BaseMessageEnvelope):
+    """Message envelope for error responses."""
+
+    type: Literal[MessageType.ERROR_RESPONSE] = MessageType.ERROR_RESPONSE
+    payload: ErrorResponsePayload
