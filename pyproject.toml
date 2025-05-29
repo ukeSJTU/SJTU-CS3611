@@ -65,6 +65,7 @@ markers = [
     "e2e: End-to-end tests - full workflow tests",
     "slow: Slow running tests",
     "asyncio: Asyncio tests",
+    "db: Database tests",
 ]
 
 asyncio_mode = "auto"

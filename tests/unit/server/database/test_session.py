@@ -16,6 +16,7 @@ from src.server.database.user import create_user
 class TestSessionDatabaseOperations:
     """Test suite for session database operations."""
 
+    @pytest.mark.db
     @pytest.mark.unit
     @pytest.mark.asyncio
     async def test_create_session_success(
@@ -37,6 +38,7 @@ class TestSessionDatabaseOperations:
         assert session.expires_at is not None
         assert session.expires_at > session.created_at
 
+    @pytest.mark.db
     @pytest.mark.unit
     @pytest.mark.asyncio
     async def test_create_session_with_custom_token(
@@ -54,6 +56,7 @@ class TestSessionDatabaseOperations:
         assert session.token == custom_token
         assert session.user_id == user.user_id
 
+    @pytest.mark.db
     @pytest.mark.unit
     @pytest.mark.asyncio
     async def test_get_session_by_token_success(
@@ -78,6 +81,7 @@ class TestSessionDatabaseOperations:
         assert retrieved_session.created_at == created_session.created_at
         assert retrieved_session.expires_at == created_session.expires_at
 
+    @pytest.mark.db
     @pytest.mark.unit
     @pytest.mark.asyncio
     async def test_get_session_by_token_not_found(
@@ -87,6 +91,7 @@ class TestSessionDatabaseOperations:
         result = await get_session_by_token(db_connection, "nonexistent_token")
         assert result is None
 
+    @pytest.mark.db
     @pytest.mark.unit
     @pytest.mark.asyncio
     async def test_validate_session_success(
@@ -106,6 +111,7 @@ class TestSessionDatabaseOperations:
         assert validated_user_id is not None
         assert validated_user_id == user.user_id
 
+    @pytest.mark.db
     @pytest.mark.unit
     @pytest.mark.asyncio
     async def test_validate_session_invalid_token(
@@ -115,6 +121,7 @@ class TestSessionDatabaseOperations:
         result = await validate_session(db_connection, "invalid_token")
         assert result is None
 
+    @pytest.mark.db
     @pytest.mark.unit
     @pytest.mark.asyncio
     async def test_delete_session_success(
@@ -136,6 +143,7 @@ class TestSessionDatabaseOperations:
         retrieved_session = await get_session_by_token(db_connection, session.token)
         assert retrieved_session is None
 
+    @pytest.mark.db
     @pytest.mark.unit
     @pytest.mark.asyncio
     async def test_delete_session_not_found(
@@ -145,6 +153,7 @@ class TestSessionDatabaseOperations:
         result = await delete_session(db_connection, "nonexistent_token")
         assert result is False
 
+    @pytest.mark.db
     @pytest.mark.unit
     @pytest.mark.asyncio
     async def test_clean_expired_sessions(
@@ -169,6 +178,7 @@ class TestSessionDatabaseOperations:
         retrieved_session = await get_session_by_token(db_connection, session.token)
         assert retrieved_session is None
 
+    @pytest.mark.db
     @pytest.mark.unit
     @pytest.mark.asyncio
     async def test_session_expiry_validation(

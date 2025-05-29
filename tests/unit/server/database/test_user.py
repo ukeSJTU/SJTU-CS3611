@@ -14,6 +14,7 @@ from src.server.database.user import (
 class TestUserDatabaseOperations:
     """Test suite for user database operations."""
 
+    @pytest.mark.db
     @pytest.mark.unit
     @pytest.mark.asyncio
     async def test_hash_password(self) -> None:
@@ -26,6 +27,7 @@ class TestUserDatabaseOperations:
         assert hashed != password
         assert len(hashed) > 0
 
+    @pytest.mark.db
     @pytest.mark.unit
     @pytest.mark.asyncio
     async def test_create_user_success(
@@ -43,6 +45,7 @@ class TestUserDatabaseOperations:
         assert user.hashed_password != password
         assert user.created_at is not None
 
+    @pytest.mark.db
     @pytest.mark.unit
     @pytest.mark.asyncio
     async def test_create_duplicate_user(
@@ -60,6 +63,7 @@ class TestUserDatabaseOperations:
         user2 = await create_user(db_connection, username, password)
         assert user2 is None
 
+    @pytest.mark.db
     @pytest.mark.unit
     @pytest.mark.asyncio
     async def test_get_user_by_username_success(
@@ -81,6 +85,7 @@ class TestUserDatabaseOperations:
         assert retrieved_user.user_id == created_user.user_id
         assert retrieved_user.hashed_password == created_user.hashed_password
 
+    @pytest.mark.db
     @pytest.mark.unit
     @pytest.mark.asyncio
     async def test_get_user_by_username_not_found(
@@ -90,6 +95,7 @@ class TestUserDatabaseOperations:
         result = await get_user_by_username(db_connection, "nonexistent_user")
         assert result is None
 
+    @pytest.mark.db
     @pytest.mark.unit
     @pytest.mark.asyncio
     async def test_verify_password_success(
@@ -110,6 +116,7 @@ class TestUserDatabaseOperations:
         assert verified_user.username == username
         assert verified_user.user_id == created_user.user_id
 
+    @pytest.mark.db
     @pytest.mark.unit
     @pytest.mark.asyncio
     async def test_verify_password_failure(
@@ -128,6 +135,7 @@ class TestUserDatabaseOperations:
         result = await verify_password(db_connection, username, wrong_password)
         assert result is None
 
+    @pytest.mark.db
     @pytest.mark.unit
     @pytest.mark.asyncio
     async def test_verify_password_nonexistent_user(
