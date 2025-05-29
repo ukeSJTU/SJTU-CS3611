@@ -31,7 +31,7 @@ class RegisterRequestPayload(BaseModel):
     username: str = Field(..., min_length=3, max_length=50)
     password: str = Field(..., min_length=6, max_length=128)
     identity_public_key: Optional[str] = Field(
-        None,
+        default="",
         description="User's optional Base64 encoded identity public key (e.g., X25519 string).",
     )
 
@@ -62,7 +62,7 @@ class LoginRequestPayload(BaseModel):
     username: str
     password: str  # Client sends plain over TLS
     ephemeral_public_key: Optional[str] = Field(
-        None,
+        default="",
         description="User's optional Base64 encoded ephemeral public key (e.g., X25519 string).",
     )
 
