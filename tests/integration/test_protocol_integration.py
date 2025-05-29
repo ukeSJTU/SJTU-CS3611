@@ -40,6 +40,7 @@ from src.utils.protocol import (
 from src.utils.protocol.unions import MessageWrapper
 
 
+@pytest.mark.integration
 class TestFullProtocolWorkflow:
     """Test complete protocol workflows from JSON to parsed messages and back."""
 
@@ -208,6 +209,7 @@ class TestFullProtocolWorkflow:
             process_incoming_json_string('{"type": "UNKNOWN_TYPE", "payload": {}}')
 
 
+@pytest.mark.integration
 class TestCrossComponentCompatibility:
     """Test compatibility between different protocol components."""
 
@@ -344,6 +346,7 @@ class TestCrossComponentCompatibility:
         assert wrapper.message.payload.error_details == complex_error_details
 
 
+@pytest.mark.integration
 class TestEndToEndScenarios:
     """Test realistic end-to-end protocol scenarios."""
 
