@@ -31,34 +31,3 @@ class MessageType(str, Enum):
 
     # # General Error (Message ID: 999)
     ERROR_RESPONSE = "ERROR_RESPONSE"
-
-
-# class ConversationType(str, Enum):
-#     """
-#     Enum defining conversation types for message history requests.
-#     """
-
-#     PRIVATE = "PRIVATE"
-#     GROUP = "GROUP"
-
-
-# class EncryptedContentType(str, Enum):
-#     """
-#     Enum defining encrypted content types for E2EE messages.
-#     """
-
-#     PREKEY = "prekey"
-#     RATCHET = "ratchet"
-
-
-# class ErrorCategory(str, Enum):
-#     """
-#     Enum defining error categories for error responses.
-#     """
-
-#     PROTOCOL = "PROTOCOL"
-#     NETWORK = "NETWORK"
-#     AUTHENTICATION = "AUTHENTICATION"
-#     BUSINESS_LOGIC = "BUSINESS_LOGIC"
-#     STORAGE = "STORAGE"
-#     SERVER = "SERVER"
