@@ -102,6 +102,8 @@ class ClientCommunicator(IClientCommunicator):
         logger.info(f"Sending direct response: Type={message_type}, Payload={payload}")
         await self._send_to_current_client_func(message_type, payload)
 
+    # TODO: consider adding send_error_response
+
     # async def broadcast_to_specific_users(
     #     self,
     #     recipient_user_ids: List[str],
