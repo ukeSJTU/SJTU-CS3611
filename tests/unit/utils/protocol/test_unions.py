@@ -11,6 +11,7 @@ from datetime import UTC
 import pytest
 from pydantic import ValidationError
 
+from src.common.errors import ErrorCode
 from src.utils.protocol.enums import MessageType
 from src.utils.protocol.messages import (
     ErrorResponseMessage,
@@ -93,7 +94,7 @@ class TestMessageWrapper:
                 MessageType.ERROR_RESPONSE,
                 ErrorResponseMessage,
                 {
-                    "error_code": 400,
+                    "error_code": ErrorCode.UNKNOWN_ERROR.value,
                     "error_message": "Bad Request",
                     "error_details": {"field": "username"},
                     "retry_after": 30,
@@ -280,7 +281,9 @@ class TestAnyMessageType:
                 payload=LogoutResponsePayload(success=True, message="Logged out")
             ),
             ErrorResponseMessage(
-                payload=ErrorResponsePayload(error_code=500, error_message="Error")
+                payload=ErrorResponsePayload(
+                    error_code=ErrorCode.UNKNOWN_ERROR, error_message="Error"
+                )
             ),
         ]
 
@@ -328,7 +331,7 @@ class TestEdgeCases:
             "type": MessageType.ERROR_RESPONSE.value,
             "timestamp": "2023-01-01T12:00:00Z",
             "payload": {
-                "error_code": 422,
+                "error_code": ErrorCode.UNKNOWN_ERROR.value,
                 "error_message": "Validation Failed",
                 "error_details": complex_error_details,
             },

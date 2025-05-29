@@ -14,6 +14,7 @@ from typing import Any, Dict
 import pytest
 from pydantic import ValidationError
 
+from src.common.errors import ErrorCode
 from src.utils.protocol import (
     AnyMessage,
     ErrorResponseMessage,
@@ -89,7 +90,7 @@ class TestFullProtocolWorkflow:
             (
                 MessageType.ERROR_RESPONSE,
                 {
-                    "error_code": 500,
+                    "error_code": 1000,
                     "error_message": "Internal server error",
                     "error_details": {"trace": "stack_trace_here"},
                     "retry_after": 60,
@@ -134,7 +135,7 @@ class TestFullProtocolWorkflow:
             "type": MessageType.ERROR_RESPONSE.value,
             "timestamp": "2023-01-01T12:00:00Z",
             "payload": {
-                "error_code": 422,
+                "error_code": ErrorCode.UNKNOWN_ERROR.value,
                 "error_message": "Validation failed",
                 "error_details": {"field": "username", "constraint": "min_length"},
                 "retry_after": 30,
@@ -240,7 +241,9 @@ class TestCrossComponentCompatibility:
                 payload=LogoutResponsePayload(success=True, message="Logged out")
             ),
             ErrorResponseMessage(
-                payload=ErrorResponsePayload(error_code=500, error_message="Error")
+                payload=ErrorResponsePayload(
+                    error_code=ErrorCode.UNKNOWN_ERROR, error_message="Error"
+                )
             ),
         ]
 
@@ -275,7 +278,7 @@ class TestCrossComponentCompatibility:
                 MessageType.ERROR_RESPONSE,
                 ErrorResponseMessage,
                 {
-                    "error_code": 404,
+                    "error_code": ErrorCode.UNKNOWN_ERROR.value,
                     "error_message": "Not Found",
                     "error_details": {"resource": "user"},
                 },
@@ -318,7 +321,7 @@ class TestCrossComponentCompatibility:
             "type": MessageType.ERROR_RESPONSE.value,
             "timestamp": "2023-01-01T12:00:00Z",
             "payload": {
-                "error_code": 422,
+                "error_code": ErrorCode.UNKNOWN_ERROR.value,
                 "error_message": "Complex validation failed",
                 "error_details": complex_error_details,
                 "retry_after": 30,

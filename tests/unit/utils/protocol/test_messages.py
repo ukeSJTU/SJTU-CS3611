@@ -12,6 +12,7 @@ from datetime import UTC, datetime, timezone
 import pytest
 from pydantic import ValidationError
 
+from src.common.errors import ErrorCode
 from src.utils.protocol.enums import MessageType
 from src.utils.protocol.messages import (
     ErrorResponseMessage,
@@ -288,19 +289,19 @@ class TestErrorResponseMessage:
     def test_basic_error_response(self) -> None:
         """Test basic error response message."""
         payload = ErrorResponsePayload(
-            error_code=400,
+            error_code=ErrorCode.UNKNOWN_ERROR,
             error_message="Bad Request",
         )
         message = ErrorResponseMessage(payload=payload)
 
         assert message.type == MessageType.ERROR_RESPONSE
-        assert message.payload.error_code == 400
+        assert message.payload.error_code == ErrorCode.UNKNOWN_ERROR
         assert message.payload.error_message == "Bad Request"
 
     def test_detailed_error_response(self) -> None:
         """Test error response with all optional fields."""
         payload = ErrorResponsePayload(
-            error_code=422,
+            error_code=ErrorCode.UNKNOWN_ERROR,
             error_message="Validation failed",
             error_details={"field": "username", "constraint": "min_length"},
             retry_after=30,
@@ -324,7 +325,7 @@ class TestMessageSerialization:
     def test_json_serialization(self) -> None:
         """Test JSON serialization of messages."""
         payload = ErrorResponsePayload(
-            error_code=404,
+            error_code=ErrorCode.UNKNOWN_ERROR,
             error_message="Not Found",
             error_details={"resource": "user"},
         )
@@ -337,7 +338,7 @@ class TestMessageSerialization:
         reconstructed = ErrorResponseMessage(**data)
 
         assert reconstructed.type == MessageType.ERROR_RESPONSE
-        assert reconstructed.payload.error_code == 404
+        assert reconstructed.payload.error_code == ErrorCode.UNKNOWN_ERROR
         assert reconstructed.payload.error_message == "Not Found"
 
     def test_message_with_all_optional_fields(self) -> None:
@@ -395,7 +396,7 @@ class TestEdgeCases:
         }
 
         payload = ErrorResponsePayload(
-            error_code=500,
+            error_code=ErrorCode.UNKNOWN_ERROR,
             error_message="Large error response",
             error_details=large_error_details,
         )

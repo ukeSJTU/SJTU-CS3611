@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 import pytest
 from pydantic import ValidationError
 
+from src.common.errors import ErrorCode
 from src.utils.protocol.enums import MessageType
 from src.utils.protocol.messages import (
     ErrorResponseMessage,
@@ -113,7 +114,7 @@ class TestJson2Message:
                 "type": "ERROR_RESPONSE",
                 "timestamp": "2023-01-01T12:00:00Z",
                 "payload": {
-                    "error_code": 400,
+                    "error_code": ErrorCode.UNKNOWN_ERROR.value,
                     "error_message": "Bad Request",
                     "error_details": {"field": "username"},
                     "retry_after": 30,
@@ -124,7 +125,7 @@ class TestJson2Message:
 
         message = json2message(json_str)
         assert isinstance(message, ErrorResponseMessage)
-        assert message.payload.error_code == 400
+        assert message.payload.error_code == ErrorCode.UNKNOWN_ERROR
         assert message.payload.error_message == "Bad Request"
 
     def test_parse_malformed_json(self):
@@ -220,7 +221,7 @@ class TestMessage2Json:
     def test_serialize_error_response(self):
         """Test serializing an error response message."""
         payload = ErrorResponsePayload(
-            error_code=404,
+            error_code=ErrorCode.UNKNOWN_ERROR,
             error_message="Not Found",
             error_details={"resource": "user"},
             retry_after=60,
@@ -231,7 +232,7 @@ class TestMessage2Json:
         data = json.loads(json_str)
 
         assert data["type"] == "ERROR_RESPONSE"
-        assert data["payload"]["error_code"] == 404
+        assert data["payload"]["error_code"] == ErrorCode.UNKNOWN_ERROR.value
         assert data["payload"]["error_details"]["resource"] == "user"
 
     def test_serialize_with_correlation_id(self):
@@ -348,7 +349,7 @@ class TestEdgeCases:
             {
                 "type": "ERROR_RESPONSE",
                 "payload": {
-                    "error_code": 400,
+                    "error_code": ErrorCode.UNKNOWN_ERROR.value,
                     "error_message": "用户名包含无效字符",
                     "error_details": {"field": "用户名"},
                 },
@@ -367,7 +368,7 @@ class TestEdgeCases:
             {
                 "type": "ERROR_RESPONSE",
                 "payload": {
-                    "error_code": 500,
+                    "error_code": ErrorCode.UNKNOWN_ERROR.value,
                     "error_message": "Internal server error",
                     "error_details": large_details,
                 },

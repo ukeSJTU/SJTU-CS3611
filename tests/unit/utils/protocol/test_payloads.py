@@ -11,6 +11,7 @@ from typing import Any, Dict
 import pytest
 from pydantic import ValidationError
 
+from src.common.errors import ErrorCode
 from src.utils.protocol.payloads import (
     ErrorResponsePayload,
     LoginRequestPayload,
@@ -287,11 +288,11 @@ class TestErrorResponsePayload:
     def test_basic_error(self) -> None:
         """Test basic error response payload."""
         payload = ErrorResponsePayload(
-            error_code=400,
+            error_code=ErrorCode.UNKNOWN_ERROR,
             error_message="Bad Request",
         )
 
-        assert payload.error_code == 400
+        assert payload.error_code == ErrorCode.UNKNOWN_ERROR
         assert payload.error_message == "Bad Request"
         assert payload.error_details is None
         assert payload.retry_after is None
@@ -301,14 +302,14 @@ class TestErrorResponsePayload:
         """Test error payload with all optional fields."""
         error_details = {"field": "username", "constraint": "min_length"}
         payload = ErrorResponsePayload(
-            error_code=422,
+            error_code=ErrorCode.UNKNOWN_ERROR,
             error_message="Validation failed",
             error_details=error_details,
             retry_after=30,
             request_id="req_123",
         )
 
-        assert payload.error_code == 422
+        assert payload.error_code == ErrorCode.UNKNOWN_ERROR
         assert payload.error_message == "Validation failed"
         assert payload.error_details == error_details
         assert payload.retry_after == 30
@@ -325,7 +326,7 @@ class TestErrorResponsePayload:
         }
 
         payload = ErrorResponsePayload(
-            error_code=422,
+            error_code=ErrorCode.UNKNOWN_ERROR,
             error_message="Multiple validation errors",
             error_details=complex_details,
         )
@@ -338,7 +339,7 @@ class TestErrorResponsePayload:
             ErrorResponsePayload()  # type: ignore
 
         with pytest.raises(ValidationError):
-            ErrorResponsePayload(error_code=400)  # type: ignore
+            ErrorResponsePayload(error_code=ErrorCode.UNKNOWN_ERROR)  # type: ignore
 
         with pytest.raises(ValidationError):
             ErrorResponsePayload(error_message="Error")  # type: ignore
@@ -393,7 +394,7 @@ class TestPayloadSerialization:
             (
                 ErrorResponsePayload,
                 {
-                    "error_code": 500,
+                    "error_code": ErrorCode.UNKNOWN_ERROR.value,
                     "error_message": "Internal server error",
                     "error_details": {"trace": "stack_trace_here"},
                     "retry_after": 60,
@@ -421,13 +422,13 @@ class TestPayloadSerialization:
     def test_json_serialization(self) -> None:
         """Test JSON serialization of payloads."""
         payload = ErrorResponsePayload(
-            error_code=404,
+            error_code=ErrorCode.UNKNOWN_ERROR,
             error_message="Not Found",
             error_details={"resource": "user", "id": "123"},
         )
 
         json_str = payload.model_dump_json()
-        assert '"error_code":404' in json_str
+        assert '"error_code":1000' in json_str
         assert '"error_message":"Not Found"' in json_str
 
         # Parse back from JSON
@@ -436,7 +437,7 @@ class TestPayloadSerialization:
         data = json.loads(json_str)
         reconstructed = ErrorResponsePayload(**data)
 
-        assert reconstructed.error_code == 404
+        assert reconstructed.error_code == ErrorCode.UNKNOWN_ERROR
         assert reconstructed.error_message == "Not Found"
         assert reconstructed.error_details == {"resource": "user", "id": "123"}
 
@@ -460,7 +461,7 @@ class TestUnicodeHandling:
     def test_unicode_in_error_payload(self) -> None:
         """Test Unicode characters in error payload."""
         payload = ErrorResponsePayload(
-            error_code=400,
+            error_code=ErrorCode.UNKNOWN_ERROR,
             error_message="Błąd walidacji",  # Polish characters
             error_details={"描述": "错误信息"},  # Chinese characters as keys/values
         )
