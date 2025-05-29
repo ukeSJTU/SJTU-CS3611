@@ -3,6 +3,9 @@ configs/*
 !configs/client.example.toml
 !configs/server.example.toml
 
+# Logs
+logs/*
+
 # Python-generated files
 __pycache__/
 *.py[oc]
