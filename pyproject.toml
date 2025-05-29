@@ -10,6 +10,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
+    "logot[pytest]>=1.4.0",
     "pre-commit>=4.2.0",
     "pyright>=1.1.401",
     "pytest>=8.3.5",
