@@ -18,3 +18,9 @@ DEFAULT_LOG_FORMAT = (
     "<level>{level: <8}</level> | "
     "<cyan>{name}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> - <level>{message}</level>"
 )
+
+#########################
+# Configuration paths   #
+#########################
+DEFAULT_CLIENT_CONFIG_PATH = "configs/client.toml"
+DEFAULT_SERVER_CONFIG_PATH = "configs/server.toml"
