@@ -24,3 +24,8 @@ DEFAULT_LOG_FORMAT = (
 #########################
 DEFAULT_CLIENT_CONFIG_PATH = "configs/client.toml"
 DEFAULT_SERVER_CONFIG_PATH = "configs/server.toml"
+
+#########################
+# Network configuration #
+#########################
+MAX_PAYLOAD_LENGTH = 10 * 1024 * 1024  # 10 MB
