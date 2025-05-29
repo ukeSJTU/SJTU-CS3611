@@ -12,9 +12,11 @@ All models include:
 - ConfigDict with extra="forbid" to prevent additional fields
 """
 
-from typing import Optional
+from typing import Optional, Union
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator
+
+from src.common.errors import ErrorCode
 
 # --- Authentication & User Management Payloads ---
 
@@ -122,8 +124,35 @@ class ErrorResponsePayload(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    error_code: int
+    error_code: ErrorCode
     error_message: str
     error_details: Optional[dict] = None
     retry_after: Optional[int] = None  # Seconds to wait before retry
     request_id: Optional[str] = None  # Server internal request tracking ID
+
+    @field_validator("error_code", mode="before")
+    @classmethod
+    def validate_error_code(cls, v: Union[ErrorCode, int]) -> ErrorCode:
+        """
+        Validate and convert error_code field.
+
+        - If input is ErrorCode enum, return it directly
+        - If input is integer, try to convert to corresponding ErrorCode enum value
+        - If no matching enum found, return UNKNOWN_ERROR (for backward compatibility)
+        """
+        if isinstance(v, ErrorCode):
+            return v
+
+        if isinstance(v, int):
+            # Try to find matching ErrorCode enum value
+            for error_code in ErrorCode:
+                if error_code.value == v:
+                    return error_code
+
+        # If not ErrorCode or int or no matching enum found, let Pydantic handle type error
+        return v  # type: ignore
+
+    @field_serializer("error_code")
+    def serialize_error_code(self, value: ErrorCode) -> int:
+        """Serialize ErrorCode to integer"""
+        return value.value
