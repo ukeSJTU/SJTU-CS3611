@@ -11,6 +11,16 @@ logs/*
 coverage.xml
 htmlcov/
 
+# System files
+.DS_Store
+*.swp
+*~
+Thumbs.db
+desktop.ini
+._*
+.Spotlight-V100
+.Trashes
+
 # Python-generated files
 __pycache__/
 *.py[oc]
