@@ -52,6 +52,15 @@ addopts = [
     "--cov-report=term-missing",
     "--cov-fail-under=80",
     "--cov-branch",
+    "--strict-markers",
+]
+
+markers = [
+    "unit: Unit tests - fast, isolated tests for individual components",
+    "integration: Integration tests - test component interactions", 
+    "e2e: End-to-end tests - full workflow tests",
+    "slow: Slow running tests",
+    "asyncio: Asyncio tests",
 ]
 
 [tool.coverage.run]
