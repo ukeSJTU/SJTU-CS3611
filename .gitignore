@@ -6,6 +6,9 @@ configs/*
 # Logs
 logs/*
 
+# TLS certs
+certs/*
+
 # test coverage
 .coverage
 coverage.xml
