@@ -6,6 +6,11 @@ configs/*
 # Logs
 logs/*
 
+# test coverage
+.coverage
+coverage.xml
+htmlcov/
+
 # Python-generated files
 __pycache__/
 *.py[oc]
