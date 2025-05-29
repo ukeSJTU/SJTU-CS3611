@@ -1,3 +1,8 @@
+# Config files, but track example config files
+configs/*
+!configs/client.example.toml
+!configs/server.example.toml
+
 # Python-generated files
 __pycache__/
 *.py[oc]
