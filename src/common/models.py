@@ -28,6 +28,21 @@ class UserStatus(str, Enum):
     BANNED = "BANNED"
 
 
+class UserStatusInfo(BaseModel):
+    """
+    Information about a user's online status.
+
+    Used in user status query responses.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: str  # UUID as string
+    username: str
+    status: UserStatus
+    last_seen: Optional[datetime] = None  # Last time user was active
+
+
 class User(BaseModel):
     """
     Represents a user in the chat system.
