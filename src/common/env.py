@@ -28,4 +28,5 @@ DEFAULT_SERVER_CONFIG_PATH = "configs/server.toml"
 #########################
 # Network configuration #
 #########################
+HEADER_FORMAT = "!I"
 MAX_PAYLOAD_LENGTH = 10 * 1024 * 1024  # 10 MB
