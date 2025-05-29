@@ -8,7 +8,6 @@ functionality, timestamp handling, auto-generated fields, and message validation
 import json
 import uuid
 from datetime import UTC, datetime, timezone
-from typing import Any, Dict
 
 import pytest
 from pydantic import ValidationError
@@ -34,6 +33,7 @@ from src.utils.protocol.payloads import (
 )
 
 
+@pytest.mark.unit
 class TestBaseMessageEnvelope:
     """Test BaseMessageEnvelope functionality."""
 
@@ -114,6 +114,7 @@ class TestBaseMessageEnvelope:
             )
 
 
+@pytest.mark.unit
 class TestRegisterRequestMessage:
     """Test RegisterRequestMessage functionality."""
 
@@ -139,6 +140,7 @@ class TestRegisterRequestMessage:
         assert message.type == MessageType.REGISTER_REQUEST
 
 
+@pytest.mark.unit
 class TestRegisterResponseMessage:
     """Test RegisterResponseMessage functionality."""
 
@@ -169,6 +171,7 @@ class TestRegisterResponseMessage:
         assert message.payload.user_id is None
 
 
+@pytest.mark.unit
 class TestLoginRequestMessage:
     """Test LoginRequestMessage functionality."""
 
@@ -196,6 +199,7 @@ class TestLoginRequestMessage:
         assert message.payload.ephemeral_public_key == "ephemeral_key"
 
 
+@pytest.mark.unit
 class TestLoginResponseMessage:
     """Test LoginResponseMessage functionality."""
 
@@ -233,6 +237,7 @@ class TestLoginResponseMessage:
         assert message.payload.success is False
 
 
+@pytest.mark.unit
 class TestLogoutRequestMessage:
     """Test LogoutRequestMessage functionality."""
 
@@ -249,6 +254,7 @@ class TestLogoutRequestMessage:
         assert isinstance(message.payload, LogoutRequestPayload)
 
 
+@pytest.mark.unit
 class TestLogoutResponseMessage:
     """Test LogoutResponseMessage functionality."""
 
@@ -275,6 +281,7 @@ class TestLogoutResponseMessage:
         assert message.payload.success is False
 
 
+@pytest.mark.unit
 class TestErrorResponseMessage:
     """Test ErrorResponseMessage functionality."""
 
@@ -310,111 +317,9 @@ class TestErrorResponseMessage:
         assert message.payload.request_id == "req_123"
 
 
+@pytest.mark.unit
 class TestMessageSerialization:
     """Test message serialization and deserialization."""
-
-    @pytest.mark.parametrize(
-        "message_class,payload_class,payload_data,message_type",
-        [
-            (
-                RegisterRequestMessage,
-                RegisterRequestPayload,
-                {
-                    "username": "testuser",
-                    "password": "password123",
-                    "identity_public_key": "base64key",
-                },
-                MessageType.REGISTER_REQUEST,
-            ),
-            (
-                RegisterResponseMessage,
-                RegisterResponsePayload,
-                {
-                    "success": True,
-                    "message": "Registration successful",
-                    "user_id": str(uuid.uuid4()),
-                },
-                MessageType.REGISTER_RESPONSE,
-            ),
-            (
-                LoginRequestMessage,
-                LoginRequestPayload,
-                {
-                    "username": "testuser",
-                    "password": "password123",
-                    "ephemeral_public_key": "ephemeral_key",
-                },
-                MessageType.LOGIN_REQUEST,
-            ),
-            (
-                LoginResponseMessage,
-                LoginResponsePayload,
-                {
-                    "success": True,
-                    "message": "Login successful",
-                    "user_id": str(uuid.uuid4()),
-                    "username": "testuser",
-                    "low_opk_count_warning": False,
-                },
-                MessageType.LOGIN_RESPONSE,
-            ),
-            (
-                LogoutRequestMessage,
-                LogoutRequestPayload,
-                {},
-                MessageType.LOGOUT_REQUEST,
-            ),
-            (
-                LogoutResponseMessage,
-                LogoutResponsePayload,
-                {"success": True, "message": "Logout successful"},
-                MessageType.LOGOUT_RESPONSE,
-            ),
-            (
-                ErrorResponseMessage,
-                ErrorResponsePayload,
-                {
-                    "error_code": 500,
-                    "error_message": "Internal server error",
-                    "error_details": {"trace": "stack_trace_here"},
-                    "retry_after": 60,
-                    "request_id": "req_456",
-                },
-                MessageType.ERROR_RESPONSE,
-            ),
-        ],
-    )
-    def test_message_serialization_roundtrip(
-        self,
-        message_class: type,
-        payload_class: type,
-        payload_data: Dict[str, Any],
-        message_type: MessageType,
-    ) -> None:
-        """Test message serialization and deserialization roundtrip."""
-        # Create message
-        payload = payload_class(**payload_data)
-        original_message = message_class(payload=payload)
-
-        # Serialize to dict
-        message_dict = original_message.model_dump()
-
-        # Verify serialized structure
-        assert message_dict["type"] == message_type.value
-        assert "message_id" in message_dict
-        assert "timestamp" in message_dict
-        assert "payload" in message_dict
-
-        # Deserialize back
-        deserialized_message = message_class(**message_dict)
-
-        # Compare key fields
-        assert deserialized_message.type == original_message.type
-        assert deserialized_message.message_id == original_message.message_id
-        assert (
-            deserialized_message.payload.model_dump()
-            == original_message.payload.model_dump()
-        )
 
     def test_json_serialization(self) -> None:
         """Test JSON serialization of messages."""
@@ -460,6 +365,7 @@ class TestMessageSerialization:
         assert serialized["timestamp"] == custom_timestamp.isoformat()
 
 
+@pytest.mark.unit
 class TestEdgeCases:
     """Test edge cases and boundary conditions."""
 

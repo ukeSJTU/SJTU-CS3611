@@ -3,6 +3,7 @@ import pytest
 from src.common.errors import ErrorCode, get_error_message
 
 
+@pytest.mark.unit
 @pytest.mark.parametrize(
     "error_code, expected_message",
     [
@@ -20,6 +21,7 @@ def test_error_messages_parametrized(
     assert get_error_message(error_code) == expected_message
 
 
+@pytest.mark.unit
 @pytest.mark.parametrize(
     "error_code_int, expected_message",
     [
@@ -37,6 +39,7 @@ def test_error_messages_with_int_codes(
     assert get_error_message(error_code_int) == expected_message
 
 
+@pytest.mark.unit
 @pytest.mark.parametrize(
     "error_code, expected_message",
     [
@@ -53,12 +56,14 @@ def test_get_error_message_standard(
     assert get_error_message(error_code) == expected_message
 
 
+@pytest.mark.unit
 def test_get_error_message_custom() -> None:
     """Test that custom error messages override standard messages."""
     custom_msg = "Custom error message"
     assert get_error_message(ErrorCode.UNKNOWN_ERROR, custom_msg) == custom_msg
 
 
+@pytest.mark.unit
 def test_get_error_message_unknown_code() -> None:
     """Test that an unknown error code raises a ValueError."""
     with pytest.raises(ValueError):

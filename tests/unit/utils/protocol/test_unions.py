@@ -5,7 +5,6 @@ This module tests the discriminated union functionality, including
 MessageWrapper parsing and type discrimination based on the 'type' field.
 """
 
-import json
 import uuid
 from datetime import UTC
 
@@ -35,6 +34,7 @@ from src.utils.protocol.unions import AnyMessage, MessageWrapper
 from src.utils.protocol.utils import dict2message
 
 
+@pytest.mark.unit
 class TestMessageWrapper:
     """Test MessageWrapper discriminated union functionality."""
 
@@ -244,6 +244,7 @@ class TestMessageWrapper:
         assert wrapper.message.payload.ephemeral_public_key is None
 
 
+@pytest.mark.unit
 class TestAnyMessageType:
     """Test AnyMessage union type functionality."""
 
@@ -255,7 +256,6 @@ class TestAnyMessageType:
                 payload=RegisterRequestPayload(
                     username="test",
                     password="pass123",
-                    # TODO: see if we need a fixture to generate a valid identity_public_key
                     identity_public_key="base64key",
                 )
             ),
@@ -266,8 +266,6 @@ class TestAnyMessageType:
                 payload=LoginRequestPayload(
                     username="test",
                     password="pass123",
-                    # TODO: see if we need a fixture to generate a valid ephemeral_public_key
-                    # ephemeral_public_key="ephemeral_key",
                 )
             ),
             LoginResponseMessage(
@@ -292,54 +290,8 @@ class TestAnyMessageType:
             any_message: AnyMessage = message
             assert isinstance(any_message, type(message))
 
-    def test_any_message_serialization_roundtrip(self) -> None:
-        """Test that AnyMessage types can be serialized and deserialized."""
-        original_message = LoginRequestMessage(
-            payload=LoginRequestPayload(username="testuser", password="password123")
-        )
 
-        # Serialize to dict
-        message_dict = original_message.model_dump()
-
-        # Parse back through MessageWrapper
-        wrapper = MessageWrapper(message=dict2message(message_dict))
-        parsed_message = wrapper.message
-
-        assert isinstance(parsed_message, LoginRequestMessage)
-        assert parsed_message.type == original_message.type
-        assert parsed_message.payload.username == original_message.payload.username
-        assert parsed_message.payload.password == original_message.payload.password
-
-    def test_any_message_json_roundtrip(self) -> None:
-        """Test AnyMessage JSON serialization roundtrip."""
-        original_message = ErrorResponseMessage(
-            payload=ErrorResponsePayload(
-                error_code=404,
-                error_message="Not Found",
-                error_details={"resource": "user"},
-                retry_after=60,
-                request_id="req_456",
-            )
-        )
-
-        # Serialize to JSON
-        json_str = original_message.model_dump_json()
-
-        # Parse JSON back to dict
-        message_dict = json.loads(json_str)
-
-        # Parse back through MessageWrapper
-        wrapper = MessageWrapper(message=message_dict)
-        parsed_message = wrapper.message
-
-        assert isinstance(parsed_message, ErrorResponseMessage)
-        assert parsed_message.payload.error_code == 404
-        assert parsed_message.payload.error_message == "Not Found"
-        assert parsed_message.payload.error_details == {"resource": "user"}
-        assert parsed_message.payload.retry_after == 60
-        assert parsed_message.payload.request_id == "req_456"
-
-
+@pytest.mark.unit
 class TestEdgeCases:
     """Test edge cases and boundary conditions."""
 

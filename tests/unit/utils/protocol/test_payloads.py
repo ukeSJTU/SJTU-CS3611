@@ -22,6 +22,7 @@ from src.utils.protocol.payloads import (
 )
 
 
+@pytest.mark.unit
 class TestRegisterRequestPayload:
     """Test RegisterRequestPayload validation and constraints."""
 
@@ -107,6 +108,7 @@ class TestRegisterRequestPayload:
             )
 
 
+@pytest.mark.unit
 class TestRegisterResponsePayload:
     """Test RegisterResponsePayload validation."""
 
@@ -143,6 +145,7 @@ class TestRegisterResponsePayload:
             RegisterResponsePayload(success=True)  # type: ignore
 
 
+@pytest.mark.unit
 class TestLoginRequestPayload:
     """Test LoginRequestPayload validation."""
 
@@ -181,6 +184,7 @@ class TestLoginRequestPayload:
             LoginRequestPayload(password="password123")  # type: ignore
 
 
+@pytest.mark.unit
 class TestLoginResponsePayload:
     """Test LoginResponsePayload validation."""
 
@@ -226,6 +230,7 @@ class TestLoginResponsePayload:
         assert payload.low_opk_count_warning is False
 
 
+@pytest.mark.unit
 class TestLogoutRequestPayload:
     """Test LogoutRequestPayload validation."""
 
@@ -242,6 +247,7 @@ class TestLogoutRequestPayload:
             LogoutRequestPayload(extra_field="not_allowed")  # type: ignore
 
 
+@pytest.mark.unit
 class TestLogoutResponsePayload:
     """Test LogoutResponsePayload validation."""
 
@@ -274,6 +280,7 @@ class TestLogoutResponsePayload:
             LogoutResponsePayload(success=True)  # type: ignore
 
 
+@pytest.mark.unit
 class TestErrorResponsePayload:
     """Test ErrorResponsePayload validation."""
 
@@ -337,6 +344,7 @@ class TestErrorResponsePayload:
             ErrorResponsePayload(error_message="Error")  # type: ignore
 
 
+@pytest.mark.unit
 class TestPayloadSerialization:
     """Test payload serialization and deserialization."""
 
@@ -433,6 +441,7 @@ class TestPayloadSerialization:
         assert reconstructed.error_details == {"resource": "user", "id": "123"}
 
 
+@pytest.mark.unit
 class TestUnicodeHandling:
     """Test Unicode character handling in payloads."""
 

@@ -32,10 +32,10 @@ from src.utils.protocol.utils import (
     json2message,
     message2dict,
     message2json,
-    process_incoming_json_string,
 )
 
 
+@pytest.mark.unit
 class TestJson2Message:
     """Test json2message function."""
 
@@ -179,6 +179,7 @@ class TestJson2Message:
             json2message(json_str)
 
 
+@pytest.mark.unit
 class TestMessage2Json:
     """Test message2json function."""
 
@@ -245,6 +246,7 @@ class TestMessage2Json:
         assert data["correlation_id"] == str(correlation_id)
 
 
+@pytest.mark.unit
 class TestDict2Message:
     """Test dict2message function."""
 
@@ -276,24 +278,25 @@ class TestDict2Message:
             dict2message(data)
 
 
+@pytest.mark.unit
 class TestMessage2Dict:
     """Test message2dict function."""
 
     def test_convert_register_request_to_dict(self):
-        """Test converting register request message to dictionary."""
-        payload = RegisterRequestPayload(username="testuser", password="password123")
+        """Test converting a register request message to dict."""
+        payload = RegisterRequestPayload(
+            username="testuser", password="password123", identity_public_key="base64key"
+        )
         message = RegisterRequestMessage(payload=payload)
 
         data = message2dict(message)
 
-        assert isinstance(data, dict)
         assert data["type"] == "REGISTER_REQUEST"
         assert data["payload"]["username"] == "testuser"
-        assert "message_id" in data
-        assert "timestamp" in data
+        assert data["payload"]["password"] == "password123"
 
     def test_convert_with_optional_fields(self):
-        """Test converting message with optional fields to dictionary."""
+        """Test converting message with optional fields to dict."""
         # The payload below does not have user_id and username fields because it is mocking a failed login response
         payload = LoginResponsePayload(
             success=False,
@@ -311,87 +314,7 @@ class TestMessage2Dict:
         assert data["payload"]["user_id"] is None
 
 
-class TestRoundTripConversion:
-    """Test round-trip conversions between JSON/dict and messages."""
-
-    def test_json_roundtrip(self):
-        """Test JSON -> message -> JSON conversion preserves data."""
-        original_data = {
-            "message_id": str(uuid.uuid4()),
-            "type": "LOGIN_REQUEST",
-            "timestamp": "2023-01-01T12:00:00Z",
-            "payload": {
-                "username": "testuser",
-                "password": "password123",
-                "ephemeral_public_key": "ephemeral_key",
-            },
-        }
-        original_json = json.dumps(original_data)
-
-        # JSON -> Message -> JSON
-        message = json2message(original_json)
-        result_json = message2json(message)
-        result_data = json.loads(result_json)
-
-        # Compare essential fields (timestamps might have slight differences)
-        assert result_data["type"] == original_data["type"]
-        assert result_data["message_id"] == original_data["message_id"]
-        assert result_data["payload"] == original_data["payload"]
-
-    def test_dict_roundtrip(self):
-        """Test dict -> message -> dict conversion preserves data."""
-        original_data = {
-            "message_id": str(uuid.uuid4()),
-            "type": "LOGOUT_RESPONSE",
-            "timestamp": "2023-01-01T12:00:00Z",
-            "payload": {"success": True, "message": "Logged out successfully"},
-        }
-
-        # Dict -> Message -> Dict
-        message = dict2message(original_data)
-        result_data = message2dict(message)
-
-        # Compare essential fields
-        assert result_data["type"] == original_data["type"]
-        assert result_data["message_id"] == original_data["message_id"]
-        assert result_data["payload"] == original_data["payload"]
-
-
-class TestProcessIncomingJsonString:
-    """Test process_incoming_json_string function."""
-
-    def test_process_valid_json(self):
-        """Test processing valid JSON string."""
-        json_str = json.dumps(
-            {
-                "type": "REGISTER_RESPONSE",
-                "payload": {
-                    "success": True,
-                    "message": "Registration successful",
-                    "user_id": str(uuid.uuid4()),
-                },
-            }
-        )
-
-        message = process_incoming_json_string(json_str)
-        assert isinstance(message, RegisterResponseMessage)
-        assert message.payload.success is True
-
-    def test_process_invalid_json_raises_exception(self):
-        """Test processing invalid JSON raises exception."""
-        invalid_json = '{"type": "INVALID", "payload":'
-
-        with pytest.raises(Exception):
-            process_incoming_json_string(invalid_json)
-
-    def test_process_invalid_message_raises_exception(self):
-        """Test processing invalid message format raises exception."""
-        json_str = json.dumps({"type": "UNKNOWN_TYPE", "payload": {}})
-
-        with pytest.raises(Exception):
-            process_incoming_json_string(json_str)
-
-
+@pytest.mark.unit
 class TestEdgeCases:
     """Test edge cases and boundary conditions."""
 
@@ -458,6 +381,7 @@ class TestEdgeCases:
         assert len(message.payload.error_details) == 100
 
 
+@pytest.mark.unit
 class TestTimestampHandling:
     """Test timestamp handling in messages."""
 

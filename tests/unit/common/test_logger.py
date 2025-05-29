@@ -12,6 +12,7 @@ from logot import Logot, logged
 from src.common.logger import log
 
 
+@pytest.mark.unit
 def test_log_info_level(logot: Logot) -> None:
     """Test default info level logging.
 
@@ -26,6 +27,7 @@ def test_log_info_level(logot: Logot) -> None:
     logot.assert_logged(logged.info(test_message))
 
 
+@pytest.mark.unit
 @pytest.mark.parametrize(
     "level,message",
     [
@@ -66,6 +68,7 @@ def test_log_different_levels(
         logot.assert_logged(logged.critical(message))
 
 
+@pytest.mark.unit
 def test_log_invalid_level_defaults_to_info(logot: Logot) -> None:
     """Test that invalid log level defaults to info level.
 
@@ -83,6 +86,7 @@ def test_log_invalid_level_defaults_to_info(logot: Logot) -> None:
     logot.assert_logged(logged.info(test_message))
 
 
+@pytest.mark.unit
 def test_log_with_formatting(logot: Logot) -> None:
     """Test logging with string formatting.
 
@@ -99,6 +103,7 @@ def test_log_with_formatting(logot: Logot) -> None:
     logot.assert_logged(logged.info(f"User {user_name} performed an action"))
 
 
+@pytest.mark.unit
 def test_log_multiple_messages(logot: Logot) -> None:
     """Test logging multiple messages in sequence.
 
@@ -124,6 +129,7 @@ def test_log_multiple_messages(logot: Logot) -> None:
     logot.assert_logged(logged.info("Process completed"))
 
 
+@pytest.mark.unit
 def test_log_with_pattern_matching(logot: Logot) -> None:
     """Test logging with pattern matching capabilities.
 
@@ -141,6 +147,7 @@ def test_log_with_pattern_matching(logot: Logot) -> None:
     logot.assert_logged(logged.info(f"User {user_id} performed {action} action"))
 
 
+@pytest.mark.unit
 def test_log_not_logged(logot: Logot) -> None:
     """Test negative assertion - verify certain logs are not recorded.
 
@@ -158,6 +165,7 @@ def test_log_not_logged(logot: Logot) -> None:
     logot.assert_not_logged(logged.error("This error log should not exist"))
 
 
+@pytest.mark.unit
 def test_log_with_exception_context(logot: Logot) -> None:
     """Test logging within exception handling context.
 
@@ -175,6 +183,7 @@ def test_log_with_exception_context(logot: Logot) -> None:
     logot.assert_logged(logged.error("Caught exception: Test exception"))
 
 
+@pytest.mark.unit
 def test_log_empty_message(logot: Logot) -> None:
     """Test logging with empty message.
 
@@ -188,6 +197,7 @@ def test_log_empty_message(logot: Logot) -> None:
     logot.assert_logged(logged.warning(""))
 
 
+@pytest.mark.unit
 def test_log_with_structured_data(logot: Logot) -> None:
     """Test logging with structured data parameters.
 
@@ -205,6 +215,7 @@ def test_log_with_structured_data(logot: Logot) -> None:
     logot.assert_logged(logged.info(base_message))
 
 
+@pytest.mark.unit
 def test_log_order(logot: Logot) -> None:
     """Test log message recording order.
 
@@ -224,6 +235,8 @@ def test_log_order(logot: Logot) -> None:
     logot.assert_logged(logged.warning("Third message"))
 
 
+@pytest.mark.unit
+@pytest.mark.slow
 def test_log_performance(logot: Logot) -> None:
     """Simple performance test for logging functionality.
 
