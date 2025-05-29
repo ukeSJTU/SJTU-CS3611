@@ -11,6 +11,7 @@ from typing import Union
 from pydantic import BaseModel, Field
 
 from .messages import (
+    ErrorResponseMessage,
     LoginRequestMessage,
     LoginResponseMessage,
     LogoutRequestMessage,
@@ -29,6 +30,7 @@ AnyMessage = Union[
     LoginResponseMessage,
     LogoutRequestMessage,
     LogoutResponseMessage,
+    ErrorResponseMessage,
 ]
 
 
