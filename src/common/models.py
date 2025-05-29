@@ -1,5 +1,6 @@
 import uuid
 from datetime import UTC, datetime
+from enum import Enum
 from typing import NewType, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -7,6 +8,24 @@ from pydantic import BaseModel, ConfigDict, Field
 # Type Aliases for IDs and Tokens
 UserId = NewType("UserId", str)
 SessionToken = NewType("SessionToken", str)
+
+
+class UserStatus(str, Enum):
+    """
+    Enum defining user online status values.
+
+    These values are used in presence management and user status queries.
+    """
+
+    ONLINE = "ONLINE"
+    OFFLINE = "OFFLINE"
+    UNKNOWN = "UNKNOWN"  # Used for users not found in database
+    # TODO: below statuses are not used yet
+    AWAY = "AWAY"
+    BUSY = "BUSY"
+    INVISIBLE = "INVISIBLE"
+    PENDING = "PENDING"
+    BANNED = "BANNED"
 
 
 class User(BaseModel):
