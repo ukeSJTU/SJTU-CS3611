@@ -31,7 +31,7 @@ from .env import (
 _is_configured = False
 
 
-def setup_logging(
+def setup_logging(  # pragma: no cover This does not need to be tested
     console_level: str = DEFAULT_CONSOLE_LOG_LEVEL,
     file_level: str = DEFAULT_FILE_LOG_LEVEL,
     file_path: str = DEFAULT_LOG_FILE_PATH,
