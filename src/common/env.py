@@ -30,3 +30,10 @@ DEFAULT_SERVER_CONFIG_PATH = "configs/server.toml"
 #########################
 HEADER_FORMAT = "!I"
 MAX_PAYLOAD_LENGTH = 10 * 1024 * 1024  # 10 MB
+
+#########################
+# Server configuration #
+#########################
+DEFAULT_HEARTBEAT_TIMEOUT = 60  # seconds
+DEFAULT_HEARTBEAT_CHECK_INTERVAL = 15  # seconds
+DEFAULT_MAX_MESSAGE_SIZE = 1024 * 1024  # 1MB
