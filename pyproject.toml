@@ -41,3 +41,5 @@ pythonVersion = "3.12"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+logot_capturer = "logot.loguru.LoguruCapturer"
+addopts = "--capture=sys"
