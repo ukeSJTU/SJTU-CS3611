@@ -64,12 +64,20 @@ class AuthHandler:
 
         if payload.success:
             # Update authentication state
-            # TODO: update authentication state
-            pass
+            self.app_state.set_authenticated(
+                authenticated=True,
+                user_id=payload.user_id,
+                username=payload.username,
+                token=message.token,
+            )
         else:
             # Handle login failure
-            # TODO: handle login failure
-            pass
+            self.app_state.set_authenticated(
+                authenticated=False,
+                user_id=None,
+                username=None,
+                token=None,
+            )
 
     def handle_logout_response(self, message: LogoutResponseMessage) -> None:
         """

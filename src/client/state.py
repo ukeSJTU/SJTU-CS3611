@@ -109,6 +109,50 @@ class ApplicationState:
                     logger.error(f"Error in notification callback: {e}")
                     logger.error(traceback.format_exc())
 
+    # Authentication state methods
+
+    def set_authenticated(
+        self,
+        authenticated: bool,
+        user_id: Optional[str] = None,
+        username: Optional[str] = None,
+        token: Optional[str] = None,
+    ) -> None:
+        """
+        Set the authentication state.
+
+        Args:
+            authenticated: Whether the user is authenticated.
+            user_id: The ID of the authenticated user.
+            username: The username of the authenticated user.
+            token: The authentication token.
+        """
+        with self._lock:
+            self._authenticated = authenticated
+
+            if authenticated:
+                self._user_id = user_id
+                self._username = username
+                self._auth_token = token
+            else:
+                # Clear auth data on logout
+                self._user_id = None
+                self._username = None
+                self._auth_token = None
+
+        # Notify listeners of authentication state change
+        auth_data = {
+            "authenticated": authenticated,
+            "user_id": user_id,
+            "username": username,
+        }
+        self._notify_listeners(NotificationType.AUTH_STATE_CHANGED, auth_data)
+
+        if authenticated:
+            logger.info(f"User authenticated: {username} (ID: {user_id})")
+        else:
+            logger.info("User logged out")
+
     def is_authenticated(self) -> bool:
         """
         Check if the user is authenticated.
