@@ -33,6 +33,7 @@ dev = [
 server = "src.server.main:run_server_main"
 whisper = "src.client.main:main"
 whisper-cli = "src.client.ui.cli.main:main_entry"
+whisper-ui = "src.client.ui.web.main:main_entry"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src"]
