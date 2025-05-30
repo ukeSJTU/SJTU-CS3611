@@ -22,7 +22,7 @@ module.exports = {
         {
             name: "whisper-web-ui",
             script: "./.venv/bin/python",
-            args: "-m src.client.ui.web.main",
+            args: "-m streamlit run src/client/ui/web/main.py",
             cwd: "/home/ecs-user/Projects/whisper",
             env: {
                 PYTHONPATH: ".",
