@@ -14,6 +14,10 @@ certs/*
 coverage.xml
 htmlcov/
 
+# Database files
+chat_server.db
+*.db
+
 # System files
 .DS_Store
 *.swp
