@@ -96,3 +96,49 @@ class ClientCore:
 
         except Exception as e:
             logger.error(f"ClientCore: Error dispatching message: {e}")
+
+    # Authentication
+
+    def register(self, username: str, password: str) -> bool:
+        """
+        Register a new user account and upload the identity public key to the server.
+
+        Args:
+            username: Desired username
+            password: Password for the account
+
+        Returns:
+            bool: True if request was sent successfully
+        """
+        if not self.is_connected:
+            logger.error("ClientCore: Cannot register - not connected to server")
+            return False
+
+        try:
+            return self.auth_service.register(username, password)
+
+        except Exception as e:
+            logger.error(f"ClientCore: Registration coordination error: {e}")
+            return False
+
+    def login(self, username: str, password: str) -> bool:
+        """
+        Log in to the server.
+
+        Args:
+            username: User's username
+            password: User's password
+
+        Returns:
+            bool: True if request was sent successfully
+        """
+        if not self.is_connected:
+            logger.error("ClientCore: Cannot login - not connected to server")
+            return False
+
+        try:
+            return self.auth_service.login(username, password)
+
+        except Exception as e:
+            logger.error(f"ClientCore: Login coordination error: {e}")
+            return False
