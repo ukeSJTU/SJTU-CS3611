@@ -142,3 +142,12 @@ class ClientCore:
         except Exception as e:
             logger.error(f"ClientCore: Login coordination error: {e}")
             return False
+
+    def logout(self) -> bool:
+        """
+        Log out from the server.
+
+        Returns:
+            bool: True if request was sent successfully
+        """
+        return self.auth_service.logout()

@@ -107,6 +107,73 @@ def handle_login():
         print("Username and password cannot be empty.")
 
 
+def handle_logout():
+    """Handle user logout."""
+    global client_core
+    print("\n--- Logout ---")
+    if client_core.logout():
+        print("Logout request sent.")
+        logger.info("Logout request sent.")
+        # App state will be updated by callback
+    else:
+        print("Failed to send logout request.")
+        logger.error("ClientCore failed to send logout request.")
+
+
+def main_menu():
+    """Display the main menu and handle user choices after login."""
+    global client_core, app_state
+    while True:
+        print("\n--- Main Menu ---")
+        print("1. Send Private Message")
+        print("2. Create Group")
+        print("3. Join Group")
+        print("4. Send Group Message")
+        print("5. List Conversations / View Recent Messages")
+        print("6. List Known Users")
+        print("7. List Your Groups")
+        print("8. Logout")
+        print("0. Exit")
+
+        choice = input("Enter your choice: ").strip()
+
+        if choice == "1":
+            pass
+            # handle_send_private_message()
+        elif choice == "2":
+            pass
+            # handle_create_group()
+        elif choice == "3":
+            pass
+            # handle_join_group()
+        elif choice == "4":
+            pass
+            # handle_send_group_message()
+        elif choice == "5":
+            pass
+            # list_conversations()
+        elif choice == "6":
+            pass
+            # list_known_users()
+        elif choice == "7":
+            pass
+            # list_groups()
+        elif choice == "8":
+            handle_logout()
+            break  # Go back to pre-login menu
+        elif choice == "0":
+            print("Exiting...")
+            logger.info("User chose to exit from main menu.")
+            if client_core.app_state.is_authenticated():
+                client_core.logout()
+                time.sleep(0.5)
+            client_core.disconnect()
+            return
+        else:
+            print("Invalid choice. Please try again.")
+        time.sleep(0.1)
+
+
 def pre_login_menu():
     """Display menu for registration or login."""
     global client_core
