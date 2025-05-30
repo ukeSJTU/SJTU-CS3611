@@ -55,6 +55,10 @@ pip install --upgrade pip
 # TODO: switch to `pip install .` only after deps are stable
 pip install .[dev]
 
+# Step 2: Create config files
+cp configs/server.example.toml configs/server.toml
+cp configs/client.example.toml configs/client.toml
+
 # Step 2: Database operations
 log_info "Setting up database..."
 if [ ! -f "$SERVER_DB_NAME" ]; then
