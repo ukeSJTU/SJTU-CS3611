@@ -122,3 +122,14 @@ else
 fi
 
 log_info "Deployment completed successfully!"
+
+# Step 6: Start services using pm2
+log_info "Starting services with pm2..."
+if pm2 start ecosystem.config.js; then
+    log_info "Services started successfully with pm2"
+    pm2 save
+    log_info "pm2 process list saved"
+else
+    log_error "Failed to start services with pm2"
+    exit 1
+fi
