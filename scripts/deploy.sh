@@ -59,7 +59,7 @@ pip install .[dev]
 cp configs/server.example.toml configs/server.toml
 cp configs/client.example.toml configs/client.toml
 
-# Step 2: Database operations
+# Step 3: Database operations
 log_info "Setting up database..."
 if [ ! -f "$SERVER_DB_NAME" ]; then
     touch $SERVER_DB_NAME
@@ -67,19 +67,45 @@ else
     log_info "Database already exists"
 fi
 
-# Step 3: Setup Nginx configuration
+# Step 4: Setup Nginx configuration
 log_info "Configuring Nginx..."
 if [ -f "configs/$NGINX_SITE_NAME.conf" ]; then
+    # Backup existing Nginx configuration
+    if [ -f "/etc/nginx/conf.d/$NGINX_SITE_NAME.conf" ]; then
+        sudo cp /etc/nginx/conf.d/$NGINX_SITE_NAME.conf /etc/nginx/conf.d/$NGINX_SITE_NAME.conf.bkp
+        log_info "Backed up existing Nginx configuration"
+    fi
+
+    # Copy new Nginx configuration
     sudo cp configs/$NGINX_SITE_NAME.conf /etc/nginx/conf.d/$NGINX_SITE_NAME.conf
-    sudo nginx -t
-    sudo systemctl reload nginx
 
     # Test nginx configuration
     if sudo nginx -t; then
-        sudo systemctl reload nginx
-        log_info "Nginx configuration updated successfully"
+        # Configuration is correct, reload Nginx
+        if sudo systemctl reload nginx; then
+            log_info "Nginx configuration updated and reloaded successfully"
+            # Delete backup file
+            sudo rm -f /etc/nginx/conf.d/$NGINX_SITE_NAME.conf.backup
+        else
+            log_error "Failed to reload Nginx"
+            # Restore backup
+            if [ -f "/etc/nginx/conf.d/$NGINX_SITE_NAME.conf.backup" ]; then
+                sudo mv /etc/nginx/conf.d/$NGINX_SITE_NAME.conf.backup /etc/nginx/conf.d/$NGINX_SITE_NAME.conf
+                sudo systemctl reload nginx
+                log_info "Restored previous Nginx configuration"
+            fi
+            exit 1
+        fi
     else
+        # Configuration is incorrect, delete it and restore backup
         log_error "Nginx configuration test failed"
+        sudo rm -f /etc/nginx/conf.d/$NGINX_SITE_NAME.conf
+
+        # Restore backup (if exists)
+        if [ -f "/etc/nginx/conf.d/$NGINX_SITE_NAME.conf.backup" ]; then
+            sudo mv /etc/nginx/conf.d/$NGINX_SITE_NAME.conf.backup /etc/nginx/conf.d/$NGINX_SITE_NAME.conf
+            log_info "Restored previous Nginx configuration"
+        fi
         exit 1
     fi
 else
