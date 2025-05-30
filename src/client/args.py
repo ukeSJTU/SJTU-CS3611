@@ -75,6 +75,32 @@ def create_cli_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def create_streamlit_parser() -> argparse.ArgumentParser:
+    """
+    Create argument parser specifically for Streamlit interface.
+
+    Returns:
+        ArgumentParser: Streamlit-specific argument parser.
+    """
+
+    parser = create_base_parser("Whisper Streamlit Client")
+
+    parser.add_argument(
+        "--host_ui",
+        type=str,
+        default="localhost",
+        help="Host for Streamlit UI",
+    )
+    parser.add_argument(
+        "--port_ui",
+        type=int,
+        default=8501,
+        help="Port for Streamlit UI",
+    )
+
+    return parser
+
+
 def get_config_overrides(args: argparse.Namespace) -> Dict[str, Any]:
     """
     Extract configuration overrides from parsed arguments.
@@ -106,4 +132,10 @@ def parse_main_arguments() -> argparse.Namespace:
 def parse_cli_arguments() -> argparse.Namespace:
     """Parse arguments for CLI interface."""
     parser = create_cli_parser()
+    return parser.parse_args()
+
+
+def parse_streamlit_arguments() -> argparse.Namespace:
+    """Parse arguments for Streamlit interface."""
+    parser = create_streamlit_parser()
     return parser.parse_args()
