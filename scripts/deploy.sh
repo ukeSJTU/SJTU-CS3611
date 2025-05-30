@@ -69,7 +69,12 @@ fi
 
 # Step 4: Generate TLS certificates
 log_info "Generating TLS certificates..."
-bash scripts/generate_tls.sh
+
+if [ ! -f "certs/server.crt" ] || [ ! -f "certs/server.key" ]; then
+    bash scripts/generate_tls.sh
+else
+    log_info "TLS certificates already exist"
+fi
 
 # Step 5: Setup Nginx configuration
 log_info "Configuring Nginx..."
