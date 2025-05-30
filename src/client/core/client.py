@@ -2,6 +2,7 @@ from typing import Optional
 
 from src.client.core.connection import ConnectionManager
 from src.client.core.handlers.auth_handlers import AuthHandler
+from src.client.core.handlers.presence_handlers import PresenceHandler
 from src.client.core.services.auth_services import AuthService
 from src.client.state import ApplicationState
 from src.common.config import ClientConfig
@@ -44,6 +45,7 @@ class ClientCore:
 
         # Initialize handlers
         self.auth_handler = AuthHandler(self.app_state)
+        self.presence_handler = PresenceHandler(self.app_state)
 
     # Connection management
 
@@ -86,6 +88,10 @@ class ClientCore:
                 self.auth_handler.handle_login_response(message)
             elif message.type == MessageType.LOGOUT_RESPONSE:
                 self.auth_handler.handle_logout_response(message)
+
+            # Presence responses
+            elif message.type == MessageType.HEARTBEAT_RESPONSE:
+                self.presence_handler.handle_heartbeat_response(message)
 
             # Error response
             elif message.type == MessageType.ERROR_RESPONSE:
