@@ -63,6 +63,10 @@ class User(BaseModel):
         max_length=255, description="Unique username for the user. Should be indexed."
     )
     hashed_password: str = Field(description="Hashed password for secure storage.")
+    b64_identity_public_key: Optional[str] = Field(
+        default=None,
+        description="User's Base64 encoded X25519 identity public key for E2EE.",
+    )
 
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(UTC),
@@ -94,6 +98,10 @@ class UserSession(BaseModel):
     )
     user_id: UserId = Field(
         description="User ID associated with this session. Foreign Key to User.user_id."
+    )
+    b64_ephemeral_public_key: Optional[str] = Field(
+        default=None,
+        description="User's current Base64 encoded X25519 ephemeral public key for this session.",
     )
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(UTC),
