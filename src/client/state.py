@@ -1,7 +1,39 @@
 import threading
-from typing import Optional
+from enum import Enum, auto
+from typing import Any, Callable, List, Optional
 
 from src.common.logger import logger
+
+
+class NotificationType(Enum):
+    """Types of state change notifications that can be sent to listeners."""
+
+    # Authentication state changes
+    AUTH_STATE_CHANGED = auto()
+    REGISTRATION_RESULT = auto()
+
+    # Message related notifications
+    NEW_PRIVATE_MESSAGE = auto()
+    NEW_GROUP_MESSAGE = auto()
+    MESSAGE_DELIVERED = auto()
+    MESSAGE_HISTORY_UPDATED = auto()
+
+    # Group related notifications
+    GROUP_CREATED = auto()
+    GROUP_JOINED = auto()
+    GROUP_LEFT = auto()
+    GROUP_MEMBER_JOINED = auto()
+    GROUP_MEMBER_LEFT = auto()
+
+    # User status notifications
+    USER_STATUS_CHANGED = auto()
+    USER_STATUS_BATCH_UPDATE = auto()
+
+    # Error notifications
+    ERROR_OCCURRED = auto()
+
+
+NotificationCallback = Callable[[NotificationType, Any], None]
 
 
 class ApplicationState:
@@ -25,6 +57,9 @@ class ApplicationState:
         # Thread safety
         self._lock = threading.RLock()  # Reentrant lock for thread safety
 
+        # Notification system
+        self._notification_callbacks: List[NotificationCallback] = []
+
         logger.debug(f"ApplicationState initialized: {self}")
 
     def __str__(self) -> str:
@@ -43,6 +78,53 @@ class ApplicationState:
     def __repr__(self) -> str:
         """Return a string representation of the application state."""
         return self.__str__()
+
+    # Notification system methods
+
+    def add_notification_listener(self, callback: NotificationCallback) -> None:
+        """
+        Add a listener for state change notifications.
+
+        Args:
+            callback: Function to call when state changes occur.
+        """
+        with self._lock:
+            self._notification_callbacks.append(callback)
+            logger.debug(f"Added notification listener: {callback}")
+
+    def remove_notification_listener(self, callback: NotificationCallback) -> None:
+        """
+        Remove a previously added notification listener.
+
+        Args:
+            callback: The callback function to remove.
+        """
+        with self._lock:
+            try:
+                self._notification_callbacks.remove(callback)
+                logger.debug(f"Removed notification listener: {callback}")
+            except ValueError:
+                logger.debug(f"Attempted to remove non-existent listener: {callback}")
+
+    def _notify_listeners(
+        self, notification_type: NotificationType, data: Any = None
+    ) -> None:
+        """
+        Notify all listeners of a state change.
+
+        Args:
+            notification_type: The type of notification.
+            data: Optional data relevant to the notification.
+        """
+        with self._lock:
+            for callback in self._notification_callbacks:
+                try:
+                    callback(notification_type, data)
+                except Exception as e:
+                    import traceback
+
+                    logger.error(f"Error in notification callback: {e}")
+                    logger.error(traceback.format_exc())
 
     def is_authenticated(self) -> bool:
         """
