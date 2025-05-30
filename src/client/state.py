@@ -226,6 +226,13 @@ class ApplicationState:
 
             logger.error(f"Error occurred: [{error_code}] {error_message}")
 
+    def clear_error(self) -> None:
+        """Clear the last error information."""
+        with self._lock:
+            self._last_error = None
+
+        logger.debug("Cleared error information")
+
     def get_last_error(self) -> Optional[Dict[str, Any]]:
         """
         Get the last error information.
