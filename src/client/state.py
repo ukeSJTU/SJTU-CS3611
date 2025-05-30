@@ -12,23 +12,6 @@ class NotificationType(Enum):
     AUTH_STATE_CHANGED = auto()
     REGISTRATION_RESULT = auto()
 
-    # Message related notifications
-    NEW_PRIVATE_MESSAGE = auto()
-    NEW_GROUP_MESSAGE = auto()
-    MESSAGE_DELIVERED = auto()
-    MESSAGE_HISTORY_UPDATED = auto()
-
-    # Group related notifications
-    GROUP_CREATED = auto()
-    GROUP_JOINED = auto()
-    GROUP_LEFT = auto()
-    GROUP_MEMBER_JOINED = auto()
-    GROUP_MEMBER_LEFT = auto()
-
-    # User status notifications
-    USER_STATUS_CHANGED = auto()
-    USER_STATUS_BATCH_UPDATE = auto()
-
     # Error notifications
     ERROR_OCCURRED = auto()
 
@@ -147,19 +130,13 @@ class ApplicationState:
             message: The message from the server.
             user_id: The user ID assigned by the server if successful.
         """
-        # 1. Acquire the lock
         with self._lock:
-            # 2. Store the registration result
             self._registration_result = {
                 "success": success,
                 "message": message,
                 "user_id": user_id,
             }
-            # 3. Release the lock
-            # 4. Notify listeners of REGISTRATION_RESULT
-            # 5. Log the registration result
             self._notify_listeners(
                 NotificationType.REGISTRATION_RESULT, self._registration_result
             )
             logger.debug(f"Registration result: {self._registration_result}")
-            # pass
