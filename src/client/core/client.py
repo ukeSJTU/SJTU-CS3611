@@ -1,9 +1,14 @@
-from typing import Optional
+from typing import Dict, List, Optional
 
 from src.client.core.connection import ConnectionManager
 from src.client.core.handlers.auth_handlers import AuthHandler
 from src.client.core.handlers.presence_handlers import PresenceHandler
-from src.client.core.services.auth_services import AuthService
+from src.client.core.services.auth_services import (
+    AuthService,
+    RetrieveUserStatusPostActionStrategy,
+)
+from src.client.core.services.base_services import PostActionStrategy
+from src.client.core.services.persence_services import PresenceService
 from src.client.state import ApplicationState
 from src.common.config import ClientConfig
 from src.common.logger import logger
@@ -42,10 +47,18 @@ class ClientCore:
 
         # Initialize services
         self.auth_service = AuthService(self.connection_manager, self.app_state)
+        self.presence_service = PresenceService(self.connection_manager, self.app_state)
 
         # Initialize handlers
         self.auth_handler = AuthHandler(self.app_state)
         self.presence_handler = PresenceHandler(self.app_state)
+
+        # Initialize post-action strategies
+        self._post_action_strategies: Dict[MessageType, List[PostActionStrategy]] = {
+            MessageType.LOGIN_RESPONSE: [
+                RetrieveUserStatusPostActionStrategy(),
+            ],
+        }
 
     # Connection management
 
@@ -99,6 +112,9 @@ class ClientCore:
 
             else:
                 logger.warning(f"ClientCore: Unhandled message type: {message.type}")
+
+            # Execute post-action strategies
+            self._execute_post_actions(message)
 
         except Exception as e:
             logger.error(f"ClientCore: Error dispatching message: {e}")
@@ -158,3 +174,16 @@ class ClientCore:
         """
 
         return self.auth_service.logout()
+
+    def _execute_post_actions(self, message: AnyMessage) -> None:
+        """Execute post-action strategies for a given message."""
+        strategies = self._post_action_strategies.get(message.type, [])
+
+        for strategy in strategies:
+            try:
+                if strategy.should_execute(message, self.app_state):
+                    strategy.execute(self, message)
+            except Exception as e:
+                logger.error(
+                    f"Error executing post-action strategy {strategy.__class__.__name__}: {e}"
+                )
