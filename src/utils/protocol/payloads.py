@@ -12,11 +12,13 @@ All models include:
 - ConfigDict with extra="forbid" to prevent additional fields
 """
 
-from typing import Optional, Union
+from datetime import datetime
+from typing import List, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator
 
 from src.common.errors import ErrorCode
+from src.common.models import UserStatusInfo
 
 # --- Authentication & User Management Payloads ---
 
@@ -110,6 +112,72 @@ class LogoutResponsePayload(BaseModel):
 
     success: bool
     message: str
+
+
+# --- Presence & Heartbeat Payloads ---
+
+
+class HeartbeatRequestPayload(BaseModel):
+    """
+    Heartbeat request payload sent periodically by clients.
+
+    Used to keep connections alive and synchronize timestamps.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    client_timestamp: datetime  # Client's local time
+
+
+class HeartbeatResponsePayload(BaseModel):
+    """
+    Server response to a heartbeat request.
+
+    Contains the server's timestamp for clock synchronization.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    server_timestamp: datetime  # Server's current time
+
+
+class UserStatusUpdateNotificationPayload(BaseModel):
+    """
+    Notification payload for user status changes.
+
+    Sent to clients when a user's online status changes.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    content: UserStatusInfo
+
+
+class QueryUserStatusRequestPayload(BaseModel):
+    """
+    Request payload to query the online status of multiple users.
+
+    If target_user_ids is empty, returns all currently online users.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    target_user_ids: Optional[List[str]] = Field(
+        default=[],
+        description="List of user_ids. If empty, returns all online users.",
+    )
+
+
+class QueryUserStatusResponsePayload(BaseModel):
+    """
+    Response payload containing status information for requested users.
+
+    Returns a list of status entries for each requested user ID.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    results: List[UserStatusInfo]
 
 
 # --- Error Response Payload ---

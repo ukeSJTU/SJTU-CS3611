@@ -28,6 +28,17 @@ class UserStatus(str, Enum):
     BANNED = "BANNED"
 
 
+class UserStatusInfo(BaseModel):
+    """
+    Represents a user's status information.
+    """
+
+    user_id: UserId
+    username: str
+    status: UserStatus
+    last_seen: Optional[datetime] = None
+
+
 class User(BaseModel):
     """
     Represents a user in the chat system.

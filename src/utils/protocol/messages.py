@@ -18,12 +18,17 @@ from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_valid
 from .enums import MessageType
 from .payloads import (
     ErrorResponsePayload,
+    HeartbeatRequestPayload,
+    HeartbeatResponsePayload,
     LoginRequestPayload,
     LoginResponsePayload,
     LogoutRequestPayload,
     LogoutResponsePayload,
+    QueryUserStatusRequestPayload,
+    QueryUserStatusResponsePayload,
     RegisterRequestPayload,
     RegisterResponsePayload,
+    UserStatusUpdateNotificationPayload,
 )
 
 
@@ -150,6 +155,50 @@ class LogoutResponseMessage(BaseMessageEnvelope):
 
     type: Literal[MessageType.LOGOUT_RESPONSE] = MessageType.LOGOUT_RESPONSE
     payload: LogoutResponsePayload
+
+
+# --- Presence & Heartbeat Messages ---
+
+
+class HeartbeatRequestMessage(BaseMessageEnvelope):
+    """Message envelope for heartbeat requests."""
+
+    type: Literal[MessageType.HEARTBEAT_REQUEST] = MessageType.HEARTBEAT_REQUEST
+    payload: HeartbeatRequestPayload
+
+
+class HeartbeatResponseMessage(BaseMessageEnvelope):
+    """Message envelope for heartbeat responses."""
+
+    type: Literal[MessageType.HEARTBEAT_RESPONSE] = MessageType.HEARTBEAT_RESPONSE
+    payload: HeartbeatResponsePayload
+
+
+class UserStatusUpdateNotificationMessage(BaseMessageEnvelope):
+    """Message envelope for user status update notifications."""
+
+    type: Literal[MessageType.USER_STATUS_UPDATE_NOTIFICATION] = (
+        MessageType.USER_STATUS_UPDATE_NOTIFICATION
+    )
+    payload: UserStatusUpdateNotificationPayload
+
+
+class QueryUserStatusRequestMessage(BaseMessageEnvelope):
+    """Message envelope for user status query requests."""
+
+    type: Literal[MessageType.QUERY_USER_STATUS_REQUEST] = (
+        MessageType.QUERY_USER_STATUS_REQUEST
+    )
+    payload: QueryUserStatusRequestPayload
+
+
+class QueryUserStatusResponseMessage(BaseMessageEnvelope):
+    """Message envelope for user status query responses."""
+
+    type: Literal[MessageType.QUERY_USER_STATUS_RESPONSE] = (
+        MessageType.QUERY_USER_STATUS_RESPONSE
+    )
+    payload: QueryUserStatusResponsePayload
 
 
 # --- Error Response Message ---
