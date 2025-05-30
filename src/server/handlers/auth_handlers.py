@@ -13,7 +13,11 @@ from src.utils.protocol import (  # LoginRequestPayload,; LoginResponsePayload,;
     RegisterRequestPayload,
     RegisterResponsePayload,
 )
-from src.utils.protocol.payloads import LoginRequestPayload, LogoutRequestPayload
+from src.utils.protocol.payloads import (
+    LoginRequestPayload,
+    LoginResponsePayload,
+    LogoutRequestPayload,
+)
 
 from .base import HandlerContext
 
@@ -85,82 +89,61 @@ async def handle_login_request(
         payload: Login request payload containing username, password, and optional ephemeral key
         context: Handler context with storage and communication services
     """
-    return  # TODO: unimplemented
-    # try:
-    #     # Verify credentials using storage service
-    #     result = await context.storage.verify_user_credentials(
-    #         payload.username, payload.password
-    #     )
+    try:
+        # Verify credentials using storage service
+        result = await context.storage.verify_user_credentials(
+            payload.username, payload.password
+        )
 
-    #     if result is None:
-    #         await context.communicator.send_response(
-    #             MessageType.LOGIN_RESPONSE,
-    #             LoginResponsePayload(
-    #                 success=False,
-    #                 message="Invalid credentials",
-    #                 low_opk_count_warning=False,
-    #             ),
-    #         )
-    #         logger.warning(f"Login failed for user: {payload.username}")
-    #         return
+        if result is None:
+            await context.communicator.send_response(
+                MessageType.LOGIN_RESPONSE,
+                LoginResponsePayload(
+                    success=False,
+                    message="Invalid credentials",
+                    low_opk_count_warning=False,
+                ),
+            )
+            logger.warning(f"Login failed for user: {payload.username}")
+            return
 
-    #     # Authenticate the session and store user information
-    #     context.session_manager.authenticate_session(
-    #         context.current_session.writer, result.user_id, result.username
-    #     )
+        # Authenticate the session and store user information
+        context.session_manager.authenticate_session(
+            context.current_session.writer, result.user_id, result.username
+        )
 
-    #     # Handle ephemeral public key if provided during login
-    #     if payload.ephemeral_public_key:
-    #         context.current_session.ephemeral_public_key = payload.ephemeral_public_key
-    #         context.session_manager.update_ephemeral_public_key(
-    #             result.user_id, payload.ephemeral_public_key
-    #         )
-    #         logger.info(
-    #             f"Ephemeral public key updated for user {result.user_id} during login."
-    #         )
-    #     else:
-    #         # If not provided, ensure any old ephemeral key for this session writer is cleared
-    #         # or log that none was provided.
-    #         # TODO: for now, we just log a warning. In the future, ephemeral public key should be mandatory.
-    #         logger.warning(
-    #             f"User {result.user_id} logged in without providing/updating an ephemeral public key."
-    #         )
+        # Update user's last login timestamp
+        await context.storage.update_user_last_login(result.user_id)
 
-    #     # Check one-time pre-key count for low count warning
-    #     opk_count = await context.storage.get_unused_opk_count_for_user(result.user_id)
-    #     logger.debug(f"User {result.user_id} has {opk_count} unused one-time pre-keys")
-    #     low_opk_warning = opk_count < MIN_OPK_THRESHOLD
+        # Send success response with user details
+        await context.communicator.send_response(
+            MessageType.LOGIN_RESPONSE,
+            LoginResponsePayload(
+                success=True,
+                message="Login successful",
+                user_id=result.user_id,
+                username=result.username,
+                low_opk_count_warning=False,  # TODO: implement actual low OPK count warning
+            ),
+        )
 
-    #     # Update user's last login timestamp
-    #     await context.storage.update_user_last_login(result.user_id)
+        # Broadcast user's online status to other users
+        # await _broadcast_user_status_change(context, result, online=True) #TODO: implement
 
-    #     # Send success response with user details
-    #     await context.communicator.send_response(
-    #         MessageType.LOGIN_RESPONSE,
-    #         LoginResponsePayload(
-    #             success=True,
-    #             message="Login successful",
-    #             user_id=result.user_id,
-    #             username=result.username,
-    #             low_opk_count_warning=low_opk_warning,
-    #         ),
-    #     )
+        logger.info(f"Successfully logged in user: {payload.username}")
 
-    #     # Broadcast user's online status to other users
-    #     await _broadcast_user_status_change(context, result, online=True)
-
-    #     logger.info(f"Successfully logged in user: {payload.username}")
-
-    # except Exception as e:
-    #     logger.error(f"Error during login for {payload.username}: {str(e)}")
-    #     await context.communicator.send_response(
-    #         MessageType.LOGIN_RESPONSE,
-    #         LoginResponsePayload(
-    #             success=False,
-    #             message=f"Login error: {str(e)}",
-    #             low_opk_count_warning=False,
-    #         ),
-    #     )
+    except Exception as e:
+        logger.error(f"Error during login for {payload.username}: {str(e)}")
+        await context.communicator.send_response(
+            MessageType.ERROR_RESPONSE,
+            ErrorResponsePayload(
+                error_code=ErrorCode.GENERAL_AUTHENTICATION_ERROR,
+                error_message=f"Login error: {str(e)}",
+                error_details=None,
+                retry_after=None,
+                request_id=None,
+            ),
+        )
 
 
 async def handle_logout_request(
