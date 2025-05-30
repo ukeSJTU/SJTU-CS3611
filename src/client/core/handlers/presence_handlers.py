@@ -14,6 +14,8 @@ from src.utils.protocol import (
     QueryUserStatusResponseMessage,
     QueryUserStatusResponsePayload,
 )
+from src.utils.protocol.messages import UserStatusUpdateNotificationMessage
+from src.utils.protocol.payloads import UserStatusUpdateNotificationPayload
 
 if TYPE_CHECKING:
     from ...state import ApplicationState
@@ -73,3 +75,24 @@ class PresenceHandler:
 
         # Batch update user statuses
         # self.app_state.update_user_statuses(user_statuses)
+
+    def handle_user_status_update_notification(
+        self, message: UserStatusUpdateNotificationMessage
+    ) -> None:
+        """
+        Process user status update notification.
+
+        Args:
+            message: The user status update notification.
+        """
+        payload: UserStatusUpdateNotificationPayload = message.payload
+        logger.debug(
+            f"User {payload.content.username} status: {payload.content.status}"
+        )
+
+        # Update application state
+        # self.app_state.update_user_status(
+        #     user_id=payload.content.user_id,
+        #     username=payload.content.username,
+        #     status=payload.content.status,
+        # )
