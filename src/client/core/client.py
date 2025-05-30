@@ -45,6 +45,32 @@ class ClientCore:
         # Initialize handlers
         self.auth_handler = AuthHandler(self.app_state)
 
+    # Connection management
+
+    def connect(self, host: Optional[str] = None, port: Optional[int] = None) -> bool:
+        """
+        Connect to the chat server.
+
+        Args:
+            host: Server hostname or IP address (overrides config if provided, default to config)
+            port: Server port number (overrides config if provided, default to config)
+
+        Returns:
+            bool: True if connection was initiated successfully
+        """
+        return self.connection_manager.connect(host, port)
+
+    def disconnect(self) -> None:
+        """
+        Disconnect from the server and clean up resources.
+        """
+        self.connection_manager.disconnect()
+
+    @property
+    def is_connected(self) -> bool:
+        """Check if connected to server."""
+        return self.connection_manager.is_connected
+
     def _dispatch_message(self, message: AnyMessage) -> None:
         """
         Dispatch decoded messages from ConnectionManager to appropriate handlers.
