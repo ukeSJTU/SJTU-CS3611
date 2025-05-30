@@ -151,14 +151,79 @@ def check_authentication_state() -> None:
         st.rerun()
 
 
-def update_available_users() -> None:
-    """Update the available users list from application state."""
-    user_statuses = st.session_state.app_state.get_user_statuses()
-    st.session_state.available_users = {
-        user_id: user_status.username
-        for user_id, user_status in user_statuses.items()
-        if user_status.status == "ONLINE" and user_id != st.session_state.user_id
-    }
+def user_dashboard() -> None:
+    """Display the main user dashboard after successful login."""
+    st.title("Chat Client Dashboard")
+
+    client_core = setup_client_core()
+
+    # Check for authentication state changes
+    check_authentication_state()
+
+    # Header with user info and logout button
+    col1, col2 = st.columns([3, 1])
+    with col1:
+        st.subheader(f"Welcome, {st.session_state.username}!")
+    with col2:
+        if st.button("Logout", type="secondary"):
+            client_core.logout()
+            st.session_state.authenticated = False
+            st.session_state.username = ""
+            st.session_state.user_id = ""
+            st.session_state.current_conversation = None
+            st.rerun()
+
+    # Main content area
+    tab1, tab2 = st.tabs(["User Info", "Server Status"])
+
+    with tab1:
+        st.header("User Information")
+
+        # Display user metadata
+        auth_info = (
+            st.session_state.app_state.get_auth_info()
+            if st.session_state.app_state
+            else {}
+        )
+
+        col1, col2 = st.columns(2)
+        with col1:
+            st.metric("Username", st.session_state.username)
+            st.metric("User ID", st.session_state.user_id)
+
+        with col2:
+            connection_status = (
+                "Connected" if client_core.is_connected else "Disconnected"
+            )
+            st.metric("Connection Status", connection_status)
+
+        # Additional auth info if available
+        if auth_info:
+            st.subheader("Authentication Details")
+            for key, value in auth_info.items():
+                if key not in ["username", "user_id"]:  # Already displayed above
+                    st.text(f"{key.replace('_', ' ').title()}: {value}")
+
+    with tab2:
+        st.header("Server Information")
+
+        col1, col2 = st.columns(2)
+        with col1:
+            st.metric("Server Host", st.session_state.config.server_host)
+            st.metric("Server Port", st.session_state.config.server_port)
+
+        with col2:
+            tls_status = (
+                "Enabled" if st.session_state.config.tls.enabled else "Disabled"
+            )
+            st.metric("TLS", tls_status)
+
+            # Connection test button
+            if st.button("Test Connection"):
+                if client_core.is_connected:
+                    st.success("✅ Connected to server")
+                else:
+                    st.error("❌ Not connected to server")
 
 
 def registration_page() -> None:
@@ -371,8 +436,7 @@ def main() -> None:
         else:
             login_page()
     else:
-        # chat_page()
-        pass
+        user_dashboard()
 
 
 if __name__ == "__main__":
