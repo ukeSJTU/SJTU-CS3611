@@ -8,10 +8,14 @@ from typing import TYPE_CHECKING
 
 from src.common.logger import logger
 from src.utils.protocol import (
-    AnyMessage,
     LoginResponsePayload,
     LogoutResponsePayload,
     RegisterResponsePayload,
+)
+from src.utils.protocol.messages import (
+    LoginResponseMessage,
+    LogoutResponseMessage,
+    RegisterResponseMessage,
 )
 
 if TYPE_CHECKING:
@@ -33,26 +37,26 @@ class AuthHandler:
         """
         self.app_state = app_state
 
-    def handle_register_response(self, message: AnyMessage) -> None:
+    def handle_register_response(self, message: RegisterResponseMessage) -> None:
         """
         Process registration response then automatically trigger login process.
 
         Args:
             message: The registration response message.
         """
-        payload: RegisterResponsePayload = message.payload  # type: ignore
+        payload: RegisterResponsePayload = message.payload
         logger.info(f"Received registration response: {payload.success}")
 
         # TODO: handle registration response
 
-    def handle_login_response(self, message: AnyMessage) -> None:
+    def handle_login_response(self, message: LoginResponseMessage) -> None:
         """
         Process login response.
 
         Args:
             message: The login response message.
         """
-        payload: LoginResponsePayload = message.payload  # type: ignore
+        payload: LoginResponsePayload = message.payload
         logger.info(f"Received login response: {payload.success}")
 
         if payload.success:
@@ -64,7 +68,7 @@ class AuthHandler:
             # TODO: handle login failure
             pass
 
-    def handle_logout_response(self, message: AnyMessage) -> None:
+    def handle_logout_response(self, message: LogoutResponseMessage) -> None:
         """
         Process logout response.
 
