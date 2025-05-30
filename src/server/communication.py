@@ -30,7 +30,7 @@ class IClientCommunicator(ABC):
     @abstractmethod
     async def broadcast_to_specific_users(
         self,
-        recipient_user_ids: List[str],
+        recipient_user_ids: List[UserId],
         message_type: MessageType,
         payload: BaseModel,
     ) -> None:
