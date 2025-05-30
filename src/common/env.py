@@ -37,3 +37,10 @@ MAX_PAYLOAD_LENGTH = 10 * 1024 * 1024  # 10 MB
 DEFAULT_HEARTBEAT_TIMEOUT = 60  # seconds
 DEFAULT_HEARTBEAT_CHECK_INTERVAL = 15  # seconds
 DEFAULT_MAX_MESSAGE_SIZE = 1024 * 1024  # 1MB
+
+#########################
+# Streamlit UI configuration #
+#########################
+# --- Constants for polling ---
+POLL_INTERVAL = 0.3  # Seconds to wait between polls
+OPERATION_TIMEOUT_SECONDS = 30  # Seconds before an operation times out
