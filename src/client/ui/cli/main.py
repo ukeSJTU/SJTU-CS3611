@@ -1,5 +1,7 @@
 import os
 import sys
+import threading
+import time
 
 from src.client.args import get_config_overrides, parse_cli_arguments
 from src.client.core.client import ClientCore
@@ -12,12 +14,91 @@ client_core: ClientCore
 app_state: ApplicationState
 client_config: ClientConfig
 
+# Event to signal when login/registration is complete, to break out of input loop
+auth_event = threading.Event()
+
+
+def connect_to_server():
+    """Attempt to connect to the server."""
+    global client_core, client_config
+    print(
+        f"Attempting to connect to {client_config.server_host}:{client_config.server_port}..."
+    )
+    if not client_core.connect(client_config.server_host, client_config.server_port):
+        logger.error(
+            f"Failed to connect to server at {client_config.server_host}:{client_config.server_port}."
+        )
+        print("Failed to connect. Please check server and configuration.")
+        return False
+    logger.info(
+        f"Connection attempt to {client_config.server_host}:{client_config.server_port} initiated."
+    )
+    return True
+
+
+def pre_login_menu():
+    """Display menu for registration or login."""
+    global client_core
+    while not client_core.app_state.is_authenticated():
+        print("\n--- Welcome ---")
+        print("1. Register")
+        print("2. Login")
+        print("0. Exit")
+        choice = input("Enter your choice: ").strip()
+
+        if choice == "1":
+            pass
+            # handle_registration() # TODO: add registration after implementing auth_services - register
+        elif choice == "2":
+            pass
+            # handle_login() # TODO: add login after implementing auth_services - login
+        elif choice == "0":
+            print("Exiting...")
+            logger.info("User chose to exit from pre-login menu.")
+            return False
+        else:
+            print("Invalid choice.")
+
+        if client_core.app_state.is_authenticated():
+            return True
+        time.sleep(0.1)
+    return True
+
 
 def main(config: ClientConfig):
     global client_config, app_state, client_core
     client_config = config
     app_state = ApplicationState()
     client_core = ClientCore(client_config=config, app_state=app_state)
+
+    if not connect_to_server():
+        logger.critical("Could not connect to server. Exiting demo.")
+        sys.exit(1)
+
+    try:
+        if pre_login_menu():
+            if client_core.app_state.is_authenticated():
+                logger.error(
+                    "Authentication successful. Following steps not implemented. Exiting."
+                )
+                # main_menu() # TODO: add main_menu after implementing auth_services - main_menu
+            else:
+                logger.warning("Authentication failed after pre_login_menu. Exiting.")
+                print("Authentication failed. Exiting.")
+    except KeyboardInterrupt:
+        print("\nCtrl+C detected. Exiting...")
+        logger.info("Ctrl+C detected, initiating shutdown.")
+    except Exception as e:
+        logger.exception(f"Unhandled exception in demo main loop: {e}")
+    finally:
+        logger.info("Demo client shutting down...")
+        if client_core:
+            if client_core.app_state.is_authenticated():
+                # client_core.logout()  # TODO: add logout after implementing auth_services - logout
+                time.sleep(0.5)
+            client_core.disconnect()
+        logger.info("Demo client shutdown complete.")
+        print("Goodbye!")
 
 
 def main_entry() -> None:
