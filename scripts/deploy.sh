@@ -39,7 +39,7 @@ cd $PROJECT_DIR
 
 # Pull latest code
 log_info "Pulling latest code..."
-git pull origin main
+git pull
 
 # Step 1: Setup Python virtual environment
 log_info "Setting up Python virtual environment..."
