@@ -18,3 +18,20 @@ class ApplicationState:
         self._user_id: Optional[str] = None
         self._username: Optional[str] = None
         self._auth_token: Optional[str] = None
+
+    def __str__(self) -> str:
+        """Return a string representation of the application state."""
+        # TODO: consider a safer approach to print the application state in production
+        # TODO: add more fields to the application state
+        return (
+            f"ApplicationState("
+            f"authenticated={self._authenticated}, "
+            f"user_id={self._user_id if self._user_id else None}, "
+            f"username={self._username if self._username else None}, "
+            f"auth_token={self._auth_token if self._auth_token else None}"
+            f")"
+        )
+
+    def __repr__(self) -> str:
+        """Return a string representation of the application state."""
+        return self.__str__()
