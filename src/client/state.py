@@ -135,3 +135,31 @@ class ApplicationState:
         """
         with self._lock:
             return self._authenticated
+
+    def set_registration_result(
+        self, success: bool, message: str, user_id: Optional[str] = None
+    ) -> None:
+        """
+        Set the result of a registration attempt.
+
+        Args:
+            success: Whether the registration was successful.
+            message: The message from the server.
+            user_id: The user ID assigned by the server if successful.
+        """
+        # 1. Acquire the lock
+        with self._lock:
+            # 2. Store the registration result
+            self._registration_result = {
+                "success": success,
+                "message": message,
+                "user_id": user_id,
+            }
+            # 3. Release the lock
+            # 4. Notify listeners of REGISTRATION_RESULT
+            # 5. Log the registration result
+            self._notify_listeners(
+                NotificationType.REGISTRATION_RESULT, self._registration_result
+            )
+            logger.debug(f"Registration result: {self._registration_result}")
+            # pass

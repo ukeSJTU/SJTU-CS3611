@@ -47,7 +47,10 @@ class AuthHandler:
         payload: RegisterResponsePayload = message.payload
         logger.info(f"Received registration response: {payload.success}")
 
-        # TODO: handle registration response
+        # Update application state
+        self.app_state.set_registration_result(
+            success=payload.success, message=payload.message, user_id=payload.user_id
+        )
 
     def handle_login_response(self, message: LoginResponseMessage) -> None:
         """
