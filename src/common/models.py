@@ -8,6 +8,8 @@ from pydantic import BaseModel, ConfigDict, Field
 # Type Aliases for IDs and Tokens
 UserId = NewType("UserId", str)
 SessionToken = NewType("SessionToken", str)
+SignedPreKeyId = NewType("SignedPreKeyId", int)
+OneTimePreKeyId = NewType("OneTimePreKeyId", int)
 
 
 class UserStatus(str, Enum):
@@ -113,3 +115,74 @@ class UserSession(BaseModel):
     def generate_token(cls) -> SessionToken:
         """Generate a unique session token."""
         return SessionToken(uuid.uuid4().hex)
+
+
+class StoredSignedPreKey(BaseModel):
+    """
+    Represents a user's signed pre-key stored by the server for Signal E2EE.
+    """
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+    # A user typically has one active SignedPreKey. Old ones might be kept or replaced.
+    # Composite unique key (user_id, key_id) should be enforced.
+
+    id: Optional[int] = Field(
+        default=None, description="Primary Key, auto-incrementing in the database."
+    )
+    user_id: UserId = Field(
+        description="User ID owning this key. Foreign Key to User.user_id. Should be indexed."
+    )
+    key_id: SignedPreKeyId = Field(
+        description="Client-generated ID for this signed pre-key (unique per user)."
+    )
+    public_key: str = Field(description="Base64 encoded X25519 public key of the SPK.")
+    signature: str = Field(
+        description="Base64 encoded signature of SPK_pub by user's IK_priv."
+    )
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+    @classmethod
+    def generate_key_id(cls) -> SignedPreKeyId:
+        """Generate a unique key ID."""
+        return SignedPreKeyId(uuid.uuid4().int)
+
+
+class OTPKeyStatus(str, Enum):
+    """
+    Enum defining one-time pre-key status values.
+    """
+
+    ACTIVE = "ACTIVE"
+    USED = "USED"
+
+
+class StoredOneTimePreKey(BaseModel):
+    """
+    Represents one of a user's one-time pre-keys stored by the server for Signal E2EE.
+    These keys are consumed after use.
+    """
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    id: Optional[int] = Field(
+        default=None, description="Primary Key, auto-incrementing in the database."
+    )
+    user_id: UserId = Field(
+        description="User ID owning this key. Foreign Key to User.user_id. Should be indexed."
+    )
+    key_id: OneTimePreKeyId = Field(
+        description="Client-generated ID for this one-time pre-key (unique per user)."
+    )
+    b64_public_key: str = Field(
+        description="Base64 encoded X25519 public key of the OPK."
+    )
+    status: OTPKeyStatus = Field(
+        default=OTPKeyStatus.ACTIVE,
+        description="Status of this OPK.",
+    )
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+    @classmethod
+    def generate_key_id(cls) -> OneTimePreKeyId:
+        """Generate a unique key ID."""
+        return OneTimePreKeyId(uuid.uuid4().int)
