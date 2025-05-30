@@ -1,0 +1,201 @@
+import threading
+from enum import Enum, auto
+from typing import Any, Callable, Dict, List, Optional
+
+from src.common.logger import logger
+
+
+class NotificationType(Enum):
+    """Types of state change notifications that can be sent to listeners."""
+
+    # Authentication state changes
+    AUTH_STATE_CHANGED = auto()
+    REGISTRATION_RESULT = auto()
+
+    # Error notifications
+    ERROR_OCCURRED = auto()
+
+
+NotificationCallback = Callable[[NotificationType, Any], None]
+
+
+class ApplicationState:
+    """
+    Thread-safe repository for all client-side application data.
+
+    This class stores the client's authentication state, conversations,
+    messages, group memberships, and user statuses. It provides methods
+    to securely access and modify this state, and implements a notification
+    system to inform the UI of data changes.
+    """
+
+    def __init__(self) -> None:
+        """Initialize the application state with default values."""
+        # Authentication state
+        self._authenticated = False
+        self._user_id: Optional[str] = None
+        self._username: Optional[str] = None
+        self._auth_token: Optional[str] = None
+
+        # Thread safety
+        self._lock = threading.RLock()  # Reentrant lock for thread safety
+
+        # Notification system
+        self._notification_callbacks: List[NotificationCallback] = []
+
+        logger.debug(f"ApplicationState initialized: {self}")
+
+    def __str__(self) -> str:
+        """Return a string representation of the application state."""
+        # TODO: consider a safer approach to print the application state in production
+        # TODO: add more fields to the application state
+        return (
+            f"ApplicationState("
+            f"authenticated={self._authenticated}, "
+            f"user_id={self._user_id if self._user_id else None}, "
+            f"username={self._username if self._username else None}, "
+            f"auth_token={self._auth_token if self._auth_token else None}"
+            f")"
+        )
+
+    def __repr__(self) -> str:
+        """Return a string representation of the application state."""
+        return self.__str__()
+
+    # Notification system methods
+
+    def add_notification_listener(self, callback: NotificationCallback) -> None:
+        """
+        Add a listener for state change notifications.
+
+        Args:
+            callback: Function to call when state changes occur.
+        """
+        with self._lock:
+            self._notification_callbacks.append(callback)
+            logger.debug(f"Added notification listener: {callback}")
+
+    def remove_notification_listener(self, callback: NotificationCallback) -> None:
+        """
+        Remove a previously added notification listener.
+
+        Args:
+            callback: The callback function to remove.
+        """
+        with self._lock:
+            try:
+                self._notification_callbacks.remove(callback)
+                logger.debug(f"Removed notification listener: {callback}")
+            except ValueError:
+                logger.debug(f"Attempted to remove non-existent listener: {callback}")
+
+    def _notify_listeners(
+        self, notification_type: NotificationType, data: Any = None
+    ) -> None:
+        """
+        Notify all listeners of a state change.
+
+        Args:
+            notification_type: The type of notification.
+            data: Optional data relevant to the notification.
+        """
+        with self._lock:
+            for callback in self._notification_callbacks:
+                try:
+                    callback(notification_type, data)
+                except Exception as e:
+                    import traceback
+
+                    logger.error(f"Error in notification callback: {e}")
+                    logger.error(traceback.format_exc())
+
+    # Authentication state methods
+
+    def set_authenticated(
+        self,
+        authenticated: bool,
+        user_id: Optional[str] = None,
+        username: Optional[str] = None,
+        token: Optional[str] = None,
+    ) -> None:
+        """
+        Set the authentication state.
+
+        Args:
+            authenticated: Whether the user is authenticated.
+            user_id: The ID of the authenticated user.
+            username: The username of the authenticated user.
+            token: The authentication token.
+        """
+        with self._lock:
+            self._authenticated = authenticated
+
+            if authenticated:
+                self._user_id = user_id
+                self._username = username
+                self._auth_token = token
+            else:
+                # Clear auth data on logout
+                self._user_id = None
+                self._username = None
+                self._auth_token = None
+
+        # Notify listeners of authentication state change
+        auth_data = {
+            "authenticated": authenticated,
+            "user_id": user_id,
+            "username": username,
+        }
+        self._notify_listeners(NotificationType.AUTH_STATE_CHANGED, auth_data)
+
+        if authenticated:
+            logger.info(f"User authenticated: {username} (ID: {user_id})")
+        else:
+            logger.info("User logged out")
+
+    def is_authenticated(self) -> bool:
+        """
+        Check if the user is authenticated.
+
+        Returns:
+            True if the user is authenticated, False otherwise.
+        """
+        with self._lock:
+            return self._authenticated
+
+    def get_auth_info(self) -> Dict[str, Optional[str]]:
+        """
+        Get the current authentication information.
+
+        Returns:
+            Dictionary containing authenticated status, user_id, username, and token.
+        """
+        with self._lock:
+            return {
+                "authenticated": str(self._authenticated),
+                "user_id": self._user_id,
+                "username": self._username,
+                "token": self._auth_token,
+            }
+
+    def set_registration_result(
+        self, success: bool, message: str, user_id: Optional[str] = None
+    ) -> None:
+        """
+        Set the result of a registration attempt.
+
+        Args:
+            success: Whether the registration was successful.
+            message: The message from the server.
+            user_id: The user ID assigned by the server if successful.
+        """
+        with self._lock:
+            self._registration_result = {
+                "success": success,
+                "message": message,
+                "user_id": user_id,
+            }
+            self._notify_listeners(
+                NotificationType.REGISTRATION_RESULT, self._registration_result
+            )
+            logger.debug(f"Registration result: {self._registration_result}")

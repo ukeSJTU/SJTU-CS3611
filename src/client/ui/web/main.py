@@ -1,0 +1,379 @@
+import os
+import subprocess
+import sys
+import time
+from typing import Any, Optional
+
+import streamlit as st
+
+from src.client.args import get_config_overrides, parse_streamlit_arguments
+from src.client.core.client import ClientCore
+from src.client.state import ApplicationState, NotificationType
+from src.common.config import ClientConfig, load_client_config
+from src.common.logger import logger, setup_logging
+
+
+def initialize_session_state() -> None:
+    """Initialize session state variables."""
+    if "messages" not in st.session_state:
+        st.session_state.messages = []
+    if "username" not in st.session_state:
+        st.session_state.username = ""
+    if "user_id" not in st.session_state:
+        st.session_state.user_id = ""
+    if "authenticated" not in st.session_state:
+        st.session_state.authenticated = False
+    if "config" not in st.session_state:
+        st.session_state.config = load_client_config()
+    if "client_core" not in st.session_state:
+        st.session_state.client_core = None
+    if "app_state" not in st.session_state:
+        st.session_state.app_state = ApplicationState()
+    if "current_conversation" not in st.session_state:
+        st.session_state.current_conversation = None
+    if "available_users" not in st.session_state:
+        st.session_state.available_users = {}
+    if "registration_mode" not in st.session_state:
+        st.session_state.registration_mode = False
+    if "last_notification_processed" not in st.session_state:
+        st.session_state.last_notification_processed = time.time()
+
+
+def setup_client_core() -> ClientCore:
+    """
+    Setup and configure the ClientCore instance.
+
+    Returns:
+        ClientCore: Configured client core instance.
+    """
+    if st.session_state.client_core is None:
+        st.session_state.client_core = ClientCore(
+            st.session_state.config, st.session_state.app_state
+        )
+
+        # TODO: # Setup UI callbacks using the new interface
+        # st.session_state.client_core.set_ui_callbacks(
+        #     on_connected=lambda: st.rerun(),
+        #     on_disconnected=lambda reason: handle_disconnection(reason),
+        #     on_error=lambda code, msg: handle_error(code, msg),
+        # )
+
+        # Setup state notification listener
+        st.session_state.app_state.add_notification_listener(handle_state_notification)
+
+    return st.session_state.client_core
+
+
+def handle_disconnection(reason: str) -> None:
+    """
+    Handle network disconnection.
+
+    Args:
+        reason: Reason for disconnection.
+    """
+    st.session_state.authenticated = False
+    st.error(f"Disconnected from server: {reason}")
+    st.rerun()
+
+
+def handle_error(code: int, message: str) -> None:
+    """
+    Handle client errors.
+
+    Args:
+        code: Error code.
+        message: Error message.
+    """
+    st.error(f"Error {code}: {message}")
+
+
+def handle_state_notification(
+    notification_type: NotificationType, data: Optional[Any]
+) -> None:
+    """
+    Handle application state notifications.
+
+    Note: This function is called from background threads and cannot access
+    Streamlit session state. We just log the notifications here.
+
+    Args:
+        notification_type: Type of notification.
+        data: Notification data.
+    """
+    # Just log the notifications - we'll poll for state changes in the main thread
+    if notification_type == NotificationType.AUTH_STATE_CHANGED:
+        logger.info("Authentication state changed")
+
+    elif notification_type == NotificationType.REGISTRATION_RESULT:
+        logger.info(f"Registration result: {data}")
+
+    # TODO: # Handle other notifications
+    # elif notification_type in [
+    #     NotificationType.NEW_PRIVATE_MESSAGE,
+    #     NotificationType.MESSAGE_DELIVERED,
+    #     NotificationType.USER_STATUS_BATCH_UPDATE,
+    # ]:
+    #     logger.info(f"Received notification: {notification_type}")
+
+
+def check_authentication_state() -> None:
+    """
+    Check for authentication state changes and update UI accordingly.
+    This runs in the main thread and can safely access session state.
+    """
+    if not st.session_state.client_core or not st.session_state.app_state:
+        return
+
+    # Check if authentication state has changed
+    is_authenticated = st.session_state.app_state.is_authenticated()
+
+    if is_authenticated and not st.session_state.authenticated:
+        # User just logged in
+        auth_info = st.session_state.app_state.get_auth_info()
+        st.session_state.authenticated = True
+        st.session_state.username = auth_info.get("username", "")
+        st.session_state.user_id = auth_info.get("user_id", "")
+
+        # Query for online users immediately after login
+        # TODO: implement this after we implement user status query
+        # if st.session_state.client_core:
+        #     st.session_state.client_core.query_user_status()
+
+        st.success(f"Successfully logged in as {st.session_state.username}")
+        st.rerun()
+
+    elif not is_authenticated and st.session_state.authenticated:
+        # User logged out
+        st.session_state.authenticated = False
+        st.session_state.username = ""
+        st.session_state.user_id = ""
+        st.session_state.current_conversation = None
+        st.rerun()
+
+
+def update_available_users() -> None:
+    """Update the available users list from application state."""
+    user_statuses = st.session_state.app_state.get_user_statuses()
+    st.session_state.available_users = {
+        user_id: user_status.username
+        for user_id, user_status in user_statuses.items()
+        if user_status.status == "ONLINE" and user_id != st.session_state.user_id
+    }
+
+
+def registration_page() -> None:
+    """Display user registration page."""
+    st.title("Register New Account")
+
+    client_core = setup_client_core()
+
+    # Check for authentication state changes
+    check_authentication_state()
+
+    # Connect to server if not connected
+    if not client_core.is_connected:
+        with st.spinner("Connecting to server..."):
+            success = client_core.connect(
+                st.session_state.config.server_host, st.session_state.config.server_port
+            )
+            if not success:
+                st.error("Failed to connect to server")
+                return
+
+    # Check registration results
+    if st.session_state.app_state:
+        last_error = st.session_state.app_state.get_last_error()
+        if last_error:
+            st.error(
+                f"Registration failed: {last_error.get('error_message', 'Unknown error')}"
+            )
+            st.session_state.app_state.clear_error()
+
+    with st.form("registration_form"):
+        username = st.text_input("Username")
+        password = st.text_input("Password", type="password")
+        confirm_password = st.text_input("Confirm Password", type="password")
+
+        col1, col2 = st.columns(2)
+        with col1:
+            register_button = st.form_submit_button("Register", type="primary")
+        with col2:
+            back_button = st.form_submit_button("Back to Login")
+
+        if back_button:
+            st.session_state.registration_mode = False
+            st.rerun()
+
+        if register_button:
+            if not username or not password:
+                st.error("Username and password are required")
+            elif len(username) < 3 or len(username) > 50:
+                st.error("Username must be between 3 and 50 characters")
+            elif len(password) < 6:
+                st.error("Password must be at least 6 characters")
+            elif password != confirm_password:
+                st.error("Passwords do not match")
+            else:
+                with st.spinner("Registering..."):
+                    success = client_core.register(username, password)
+                    if success:
+                        st.info("Registration request sent. Please wait...")
+                    else:
+                        st.error("Registration failed - please try again")
+
+
+def login_page() -> None:
+    """Display login page."""
+    st.title("Chat Client Login")
+
+    client_core = setup_client_core()
+
+    # Check for authentication state changes
+    check_authentication_state()
+
+    # Display configuration info
+    st.text_area(
+        "Server Configuration",
+        value=f"Host: {st.session_state.config.server_host}\n"
+        f"Port: {st.session_state.config.server_port}\n"
+        f"TLS: {st.session_state.config.tls.enabled}",
+        height=100,
+        disabled=True,
+    )
+
+    # Connect to server if not connected
+    if not client_core.is_connected:
+        with st.spinner("Connecting to server..."):
+            success = client_core.connect(
+                st.session_state.config.server_host, st.session_state.config.server_port
+            )
+            if not success:
+                st.error("Failed to connect to server")
+                return
+
+    # Login form
+    with st.form("login_form"):
+        username = st.text_input(
+            "Username", value=st.session_state.config.default_username
+        )
+        password = st.text_input("Password", type="password")
+
+        col1, col2 = st.columns(2)
+        with col1:
+            login_button = st.form_submit_button("Login", type="primary")
+        with col2:
+            register_button = st.form_submit_button("Register New Account")
+
+        if register_button:
+            st.session_state.registration_mode = True
+            st.rerun()
+
+        if login_button and username and password:
+            with st.spinner("Logging in..."):
+                success = client_core.login(username, password)
+                if success:
+                    st.info("Login request sent. Please wait...")
+                else:
+                    st.error("Login failed - please check your credentials")
+
+
+def run_streamlit_ui(
+    config: ClientConfig, host: str = "localhost", port: int = 8501
+) -> None:
+    """
+    Run the Streamlit UI.
+
+    Args:
+        config: Client configuration.
+        host: Host for Streamlit UI.
+        port: Port for Streamlit UI.
+    """
+
+    # Note: below is a workaround to pass config to streamlit UI.
+    env = os.environ.copy()
+    env["CHAT_CLIENT_CONFIG"] = config.model_dump_json()
+
+    # Build streamlit command with host and port
+    cmd = [
+        "streamlit",
+        "run",
+        "src/client/ui/web/main.py",
+        "--server.address",
+        host,
+        "--server.port",
+        str(port),
+    ]
+
+    logger.info(
+        f"Starting Streamlit UI at http://{host}:{port} with config: {config.model_dump_json()}"
+    )
+    process = subprocess.Popen(cmd, env=env)
+    process.wait()
+
+
+def main_entry() -> None:
+    """
+    Entry point for the Streamlit chat client application.
+
+    Parses command-line arguments, loads configuration, sets up logging,
+    and starts the Streamlit interface.
+    """
+    try:
+        args = parse_streamlit_arguments()
+
+        # Create configs directory if it doesn't exist
+        os.makedirs("configs", exist_ok=True)
+
+        # Load configuration with any command-line overrides
+        config_path = args.config_file
+        config_overrides = get_config_overrides(args)
+
+        config = load_client_config(config_path, config_overrides)
+
+        # Set up logging
+        setup_logging(
+            console_level=config.log.level,
+            file_level=config.log.level,
+            file_path=config.log.file_path,
+            enable_file=True,
+        )
+
+        logger.info(
+            f"Streamlit Client starting with server target: {config.server_host}:{config.server_port}"
+        )
+
+        # Start the Streamlit interface
+        run_streamlit_ui(config, args.host_ui, args.port_ui)
+
+    except KeyboardInterrupt:
+        logger.info("Streamlit Client shutdown by user (Ctrl+C)")
+    except Exception as e:
+        logger.error(f"Fatal error in Streamlit client: {e}", exc_info=True)
+        sys.exit(1)
+
+
+def main() -> None:
+    """Main application entry point."""
+    st.set_page_config(
+        page_title="Chat Client",
+        page_icon="💬",
+        layout="wide",
+        initial_sidebar_state="expanded",
+    )
+
+    # Initialize session state
+    initialize_session_state()
+
+    # Route based on authentication and mode
+    if not st.session_state.authenticated:
+        if st.session_state.registration_mode:
+            registration_page()
+        else:
+            login_page()
+    else:
+        # chat_page()
+        pass
+
+
+if __name__ == "__main__":
+    main()

@@ -1,7 +1,111 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
 [project]
 name = "whisper"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "aiosqlite>=0.21.0",
+    "bcrypt>=4.3.0",
+    "loguru>=0.7.3",
+    "pydantic>=2.11.5",
+    "streamlit>=1.45.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "hatch>=1.14.1",
+    "logot[pytest]>=1.4.0",
+    "pre-commit>=4.2.0",
+    "pyright>=1.1.401",
+    "pytest>=8.3.5",
+    "pytest-asyncio>=1.0.0",
+    "pytest-cov>=6.1.1",
+    "pytest-mock>=3.14.1",
+    "ruff>=0.11.11",
+]
+
+[project.scripts]
+server = "src.server.main:run_server_main"
+whisper = "src.client.main:main"
+whisper-cli = "src.client.ui.cli.main:main_entry"
+whisper-ui = "src.client.ui.web.main:main_entry"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src"]
+
+[tool.pyright]
+exclude = ["**/__pycache__", "**/.venv", "**/node_modules", "**/.git"]
+defineConstant = { DEBUG = true }
+
+reportMissingImports = "warning"
+reportMissingTypeStubs = "none"
+reportImplicitStringConcatenation = "none"
+reportUnusedImport = "warning"
+reportUnusedVariable = "warning"
+reportUnusedFunction = "warning"
+reportUntypedFunctionDecorator = "none"
+reportOptionalSubscript = "warning"
+reportOptionalMemberAccess = "warning"
+reportGeneralTypeIssues = "warning"
+
+# Allow gradual typing
+typeCheckingMode = "basic"
+useLibraryCodeForTypes = true
+
+pythonVersion = "3.12"
+venvPath = "."
+venv = ".venv"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+logot_capturer = "logot.loguru.LoguruCapturer"
+addopts = [
+    "--capture=sys",
+    "--cov=src",
+    "--cov-report=html",
+    "--cov-report=term-missing",
+    "--cov-fail-under=20", # TODO: increase this to 80 after we have more tests
+    "--cov-branch",
+    "--strict-markers",
+]
+
+markers = [
+    "unit: Unit tests - fast, isolated tests for individual components",
+    "integration: Integration tests - test component interactions", 
+    "e2e: End-to-end tests - full workflow tests",
+    "slow: Slow running tests",
+    "asyncio: Asyncio tests",
+    "db: Database tests",
+]
+
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.coverage.run]
+source = ["src"]
+omit = [
+    "*/tests/*",
+    "*/test_*",
+    "*/__pycache__/*",
+    "*/conftest.py"
+]
+branch = true
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "def __repr__",
+    "def __str__",
+    "raise AssertionError",
+    "raise NotImplementedError",
+    "if __name__ == .__main__.:",
+    "if TYPE_CHECKING:",
+]
+fail_under = 80
+show_missing = true
+precision = 2
