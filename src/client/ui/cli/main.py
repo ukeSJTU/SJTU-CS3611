@@ -5,7 +5,7 @@ import time
 
 from src.client.args import get_config_overrides, parse_cli_arguments
 from src.client.core.client import ClientCore
-from src.client.state import ApplicationState
+from src.client.state import ApplicationState, NotificationType
 from src.common.config import ClientConfig, load_client_config
 from src.common.logger import logger, setup_logging
 
@@ -36,6 +36,55 @@ def connect_to_server():
     return True
 
 
+def on_auth_state_changed_ui(notification_type: NotificationType, data: dict):
+    """Callback for authentication state changes."""
+    if notification_type == NotificationType.AUTH_STATE_CHANGED:
+        is_authed = data.get("authenticated", False)
+        username = data.get("username")
+        if is_authed:
+            print(f"\n[AUTH] Successfully logged in as {username}.")
+            logger.info(f"User {username} logged in.")
+            auth_event.set()  # Signal that auth is complete
+        else:
+            # This could be a logout or a failed login if not handled by REGISTRATION_RESULT
+            print("\n[AUTH] Logged out or authentication failed.")
+            logger.info("User logged out or auth failed.")
+            auth_event.set()  # Also signal if auth fails to break loops
+
+    elif notification_type == NotificationType.REGISTRATION_RESULT:
+        success = data.get("success", False)
+        message = data.get("message", "No message.")
+        if success:
+            print(f"\n[AUTH] Registration successful: {message}")
+            logger.info(f"Registration successful: {message}")
+        else:
+            print(f"\n[AUTH] Registration failed: {message}")
+            logger.warning(f"Registration failed: {message}")
+        auth_event.set()  # Signal that auth attempt (reg) is complete
+
+
+def handle_registration():
+    """Handle user registration."""
+    global client_core
+    print("\n--- Register ---")
+    username = input("Enter desired username: ").strip()
+    password = input("Enter desired password: ").strip()
+    if username and password:
+        auth_event.clear()
+        if client_core.register(username, password):
+            print("Registration request sent. Waiting for server response...")
+            logger.info(f"Registration request sent for username: {username}")
+            auth_event.wait(timeout=10)  # Wait for server response
+            if not auth_event.is_set():
+                print("No response from server for registration.")
+                logger.warning("Timeout waiting for registration response from server.")
+        else:
+            print("Failed to send registration request.")
+            logger.error("ClientCore failed to send registration request.")
+    else:
+        print("Username and password cannot be empty.")
+
+
 def pre_login_menu():
     """Display menu for registration or login."""
     global client_core
@@ -48,7 +97,7 @@ def pre_login_menu():
 
         if choice == "1":
             pass
-            # handle_registration() # TODO: add registration after implementing auth_services - register
+            handle_registration()
         elif choice == "2":
             pass
             # handle_login() # TODO: add login after implementing auth_services - login
@@ -70,6 +119,9 @@ def main(config: ClientConfig):
     client_config = config
     app_state = ApplicationState()
     client_core = ClientCore(client_config=config, app_state=app_state)
+
+    # Register ApplicationState listeners
+    app_state.add_notification_listener(on_auth_state_changed_ui)
 
     if not connect_to_server():
         logger.critical("Could not connect to server. Exiting demo.")
