@@ -47,9 +47,7 @@ def main_entry() -> None:
             enable_file=True,
         )
 
-        logger.info(
-            f"CLI Client starting with server target: {config.server_host}:{config.server_port}"
-        )
+        logger.info(f"CLI Client starting with config: {config}")
 
         # Start the CLI interface
         main(config)
