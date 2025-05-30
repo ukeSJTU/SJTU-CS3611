@@ -2,9 +2,8 @@ module.exports = {
     apps: [
         {
             name: "whisper-server",
-            script: "-m",
-            args: "src.server.main",
-            interpreter: "./.venv/bin/python",
+            script: "./.venv/bin/python",
+            args: "-m src.server.main",
             cwd: "/home/ecs-user/Projects/whisper",
             env: {
                 PYTHONPATH: ".",
@@ -22,9 +21,8 @@ module.exports = {
         },
         {
             name: "whisper-web-ui",
-            script: "-m",
-            args: "src.client.ui.web.main",
-            interpreter: "./.venv/bin/python",
+            script: "./.venv/bin/python",
+            args: "-m src.client.ui.web.main",
             cwd: "/home/ecs-user/Projects/whisper",
             env: {
                 PYTHONPATH: ".",
