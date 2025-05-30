@@ -5,8 +5,11 @@ This module contains handlers for authentication-related messages including
 user registration, login, logout, and public key management.
 """
 
+from datetime import datetime
+
 from src.common.errors import ErrorCode
 from src.common.logger import logger
+from src.common.models import UserId, UserStatus, UserStatusInfo
 from src.utils.protocol import (  # LoginRequestPayload,; LoginResponsePayload,; LogoutRequestPayload,; LogoutResponsePayload,
     ErrorResponsePayload,
     MessageType,
@@ -18,6 +21,7 @@ from src.utils.protocol.payloads import (
     LoginResponsePayload,
     LogoutRequestPayload,
     LogoutResponsePayload,
+    UserStatusUpdateNotificationPayload,
 )
 
 from .base import HandlerContext
@@ -128,8 +132,27 @@ async def handle_login_request(
             ),
         )
 
-        # Broadcast user's online status to other users
-        # await _broadcast_user_status_change(context, result, online=True) #TODO: implement
+        # Broadcast user's online status to all **other** users
+        _all_sessions = context.session_manager.get_all_sessions()
+        _other_online_users = [
+            UserId(session.user_id) if session.user_id else None
+            for session in _all_sessions
+            if session.user_id != result.user_id
+        ]
+
+        if _other_online_users:
+            await context.communicator.broadcast_to_specific_users(
+                _other_online_users,  # type: ignore
+                MessageType.USER_STATUS_UPDATE_NOTIFICATION,
+                UserStatusUpdateNotificationPayload(
+                    content=UserStatusInfo(
+                        user_id=result.user_id,
+                        username=result.username,
+                        status=UserStatus.ONLINE,
+                        last_seen=datetime.now(),
+                    )
+                ),
+            )
 
         logger.info(f"Successfully logged in user: {payload.username}")
 
