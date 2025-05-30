@@ -1,0 +1,88 @@
+name: Deploy to Production Server
+
+on:
+    push:
+        branches: [main, develop]
+    workflow_dispatch:
+
+jobs:
+    deploy:
+        runs-on: ubuntu-latest
+        environment: production
+
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@v4
+
+            - name: Setup SSH key
+              run: |
+                  mkdir -p ~/.ssh
+                  echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_rsa
+                  chmod 600 ~/.ssh/id_rsa
+                  ssh-keyscan -H ${{ secrets.HOST }} >> ~/.ssh/known_hosts
+
+            - name: Test SSH connection
+              run: |
+                  ssh -o ConnectTimeout=10 ${{ secrets.USERNAME }}@${{ secrets.HOST }} "echo 'SSH connection successful'"
+
+            - name: Deploy to server
+              run: |
+                  ssh ${{ secrets.USERNAME }}@${{ secrets.HOST }} << 'EOF'
+                    set -e
+                    
+                    echo "Starting deployment..."
+                    
+                    # Navigate to project directory
+                    cd ${{ secrets.PROJECT_PATH || '/home/ecs-user/Projects/whisper' }}
+                                        
+                    # Make deploy script executable
+                    chmod +x scripts/deploy.sh
+                    
+                    # Execute deployment script
+                    echo "Executing deployment script..."
+                    ./scripts/deploy.sh
+                    
+                    echo "Deployment completed successfully"
+                  EOF
+
+            - name: Verify deployment
+              run: |
+                  ssh ${{ secrets.USERNAME }}@${{ secrets.HOST }} << 'EOF'
+                    echo "Verifying deployment status..."
+                    
+                    # Navigate to project directory
+                    cd ${{ secrets.PROJECT_PATH || '/var/www/your-project' }}
+                    
+                    # Wait for services to start
+                    sleep 5
+                    
+                    # Check PM2 process status
+                    echo "Checking PM2 processes..."
+                    pm2 status
+                    
+                    # Check if specific apps are running
+                    if pm2 describe whisper-server | grep -q "online"; then
+                      echo "whisper-server is running"
+                    else
+                      echo "ERROR: whisper-server is not running"
+                      exit 1
+                    fi
+                    
+                    if pm2 describe whisper-web-ui | grep -q "online"; then
+                      echo "whisper-web-ui is running"
+                    else
+                      echo "ERROR: whisper-web-ui is not running"
+                      exit 1
+                    fi
+                    
+                    echo "All PM2 processes are running successfully"
+                  EOF
+
+            - name: Notify deployment status
+              if: always()
+              run: |
+                  if [ ${{ job.status }} == 'success' ]; then
+                    echo "Deployment completed successfully"
+                  else
+                    echo "Deployment failed, please check logs"
+                  fi
