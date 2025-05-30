@@ -1,4 +1,5 @@
 import threading
+from datetime import datetime
 from enum import Enum, auto
 from typing import Any, Callable, Dict, List, Optional
 
@@ -39,6 +40,9 @@ class ApplicationState:
 
         # Thread safety
         self._lock = threading.RLock()  # Reentrant lock for thread safety
+
+        # Last error information
+        self._last_error: Optional[Dict[str, Any]] = None
 
         # Notification system
         self._notification_callbacks: List[NotificationCallback] = []
@@ -199,3 +203,37 @@ class ApplicationState:
                 NotificationType.REGISTRATION_RESULT, self._registration_result
             )
             logger.debug(f"Registration result: {self._registration_result}")
+
+    # Error handling methods
+
+    def set_error(self, error_code: int, error_message: str) -> None:
+        """
+        Set the last error information.
+
+        Args:
+            error_code: The error code.
+            error_message: The error message.
+        """
+        with self._lock:
+            self._last_error = {
+                "error_code": error_code,
+                "error_message": error_message,
+                "timestamp": datetime.now(),
+            }
+
+            # Notify listeners
+            self._notify_listeners(NotificationType.ERROR_OCCURRED, self._last_error)
+
+            logger.error(f"Error occurred: [{error_code}] {error_message}")
+
+    def get_last_error(self) -> Optional[Dict[str, Any]]:
+        """
+        Get the last error information.
+
+        Returns:
+            Dictionary with error_code and error_message, or None if no error.
+        """
+        with self._lock:
+            if self._last_error:
+                return dict(self._last_error)
+            return None
