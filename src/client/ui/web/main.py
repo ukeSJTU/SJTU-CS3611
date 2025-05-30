@@ -177,13 +177,11 @@ def handle_state_notification(
     elif notification_type == NotificationType.REGISTRATION_RESULT:
         logger.info(f"Registration result: {data}")
 
-    # TODO: # Handle other notifications
-    # elif notification_type in [
-    #     NotificationType.NEW_PRIVATE_MESSAGE,
-    #     NotificationType.MESSAGE_DELIVERED,
-    #     NotificationType.USER_STATUS_BATCH_UPDATE,
-    # ]:
-    #     logger.info(f"Received notification: {notification_type}")
+    elif notification_type in [
+        NotificationType.USER_STATUS_CHANGED,
+        NotificationType.USER_STATUS_BATCH_UPDATE,
+    ]:
+        logger.critical(f"Received notification: {notification_type}")
 
 
 def check_authentication_state() -> None:
