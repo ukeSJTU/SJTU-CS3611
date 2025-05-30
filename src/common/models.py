@@ -38,6 +38,12 @@ class UserStatusInfo(BaseModel):
     status: UserStatus
     last_seen: Optional[datetime] = None
 
+    def __str__(self) -> str:
+        return f"UserStatusInfo(user_id={self.user_id}, username={self.username}, status={self.status}, last_seen={self.last_seen})"
+
+    def __repr__(self) -> str:
+        return self.__str__()
+
 
 class User(BaseModel):
     """
