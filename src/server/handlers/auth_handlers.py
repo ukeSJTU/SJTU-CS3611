@@ -17,6 +17,7 @@ from src.utils.protocol.payloads import (
     LoginRequestPayload,
     LoginResponsePayload,
     LogoutRequestPayload,
+    LogoutResponsePayload,
 )
 
 from .base import HandlerContext
@@ -159,67 +160,71 @@ async def handle_logout_request(
         context: Handler context with storage and communication services
     """
 
-    return  # TODO: unimplemented
-    # try:
-    #     # Verify user is authenticated
-    #     if (
-    #         not context.current_session.is_authenticated
-    #         or not context.current_session.user_id
-    #     ):
-    #         await context.communicator.send_response(
-    #             MessageType.ERROR_RESPONSE,
-    #             ErrorResponsePayload(
-    #                 error_category=ErrorCategory.AUTHENTICATION,
-    #                 error_code=2001,
-    #                 error_message="Not authenticated",
-    #             ),
-    #         )
-    #         return
+    try:
+        # Verify user is authenticated
+        if (
+            not context.current_session.is_authenticated
+            or not context.current_session.user_id
+        ):
+            await context.communicator.send_response(
+                MessageType.ERROR_RESPONSE,
+                ErrorResponsePayload(
+                    error_code=ErrorCode.GENERAL_AUTHENTICATION_ERROR,
+                    error_message="Not authenticated",
+                    error_details=None,
+                    retry_after=None,
+                    request_id=None,
+                ),
+            )
+            return
 
-    #     user_id = context.current_session.user_id
-    #     username = context.current_session.username or "Unknown User"
+        user_id = context.current_session.user_id
+        username = context.current_session.username or "Unknown User"
 
-    #     # Deauthenticate the session using SessionManager
-    #     deauthenticated = context.session_manager.deauthenticate_session(
-    #         context.current_session.writer
-    #     )
+        # Deauthenticate the session using SessionManager
+        deauthenticated = context.session_manager.deauthenticate_session(
+            context.current_session.writer
+        )
 
-    #     if not deauthenticated:
-    #         logger.warning(
-    #             f"Failed to deauthenticate session for user {username} (ID: {user_id}). "
-    #             "Proceeding with logout notification."
-    #         )
-    #         # Even if deauthentication in SessionManager failed, clear local session info
-    #         context.current_session.user_id = None
-    #         context.current_session.username = None
-    #         context.current_session.is_authenticated = False
-    #     else:
-    #         logger.info(
-    #             f"Session deauthenticated for user {username} (ID: {user_id}) by SessionManager."
-    #         )
+        if not deauthenticated:
+            logger.warning(
+                f"Failed to deauthenticate session for user {username} (ID: {user_id}). "
+                "Proceeding with logout notification."
+            )
+            # Even if deauthentication in SessionManager failed, clear local session info
+            context.current_session.user_id = None
+            context.current_session.username = None
+            context.current_session.is_authenticated = False
+        else:
+            logger.info(
+                f"Session deauthenticated for user {username} (ID: {user_id}) by SessionManager."
+            )
 
-    #     # Broadcast offline status to other users
-    #     await _broadcast_user_status_change_by_id(
-    #         context, user_id, username, online=False
-    #     )
+        # Broadcast offline status to other users
+        # await _broadcast_user_status_change_by_id(
+        #     context, user_id, username, online=False
+        # ) # TODO: implement
 
-    #     # Send logout success response
-    #     await context.communicator.send_response(
-    #         MessageType.LOGOUT_RESPONSE,
-    #         LogoutResponsePayload(
-    #             success=True,
-    #             message="Logged out successfully",
-    #         ),
-    #     )
+        # Send logout success response
+        await context.communicator.send_response(
+            MessageType.LOGOUT_RESPONSE,
+            LogoutResponsePayload(
+                success=True,
+                message="Logged out successfully",
+            ),
+        )
 
-    #     logger.info(f"User {username} (ID: {user_id}) logged out")
+        logger.info(f"User {username} (ID: {user_id}) logged out")
 
-    # except Exception as e:
-    #     logger.error(f"Error during logout: {str(e)}")
-    #     await context.communicator.send_response(
-    #         MessageType.LOGOUT_RESPONSE,
-    #         LogoutResponsePayload(
-    #             success=False,
-    #             message=f"Logout error: {str(e)}",
-    #         ),
-    #     )
+    except Exception as e:
+        logger.error(f"Error during logout: {str(e)}")
+        await context.communicator.send_response(
+            MessageType.ERROR_RESPONSE,
+            ErrorResponsePayload(
+                error_code=ErrorCode.GENERAL_AUTHENTICATION_ERROR,
+                error_message=f"Logout error: {str(e)}",
+                error_details=None,
+                retry_after=None,
+                request_id=None,
+            ),
+        )
