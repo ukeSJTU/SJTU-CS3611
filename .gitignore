@@ -2,6 +2,7 @@
 configs/*
 !configs/client.example.toml
 !configs/server.example.toml
+!configs/whisper.conf
 
 # Logs
 logs/*
