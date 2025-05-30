@@ -1,6 +1,6 @@
 import threading
 from enum import Enum, auto
-from typing import Any, Callable, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from src.common.logger import logger
 
@@ -162,6 +162,21 @@ class ApplicationState:
         """
         with self._lock:
             return self._authenticated
+
+    def get_auth_info(self) -> Dict[str, Optional[str]]:
+        """
+        Get the current authentication information.
+
+        Returns:
+            Dictionary containing authenticated status, user_id, username, and token.
+        """
+        with self._lock:
+            return {
+                "authenticated": str(self._authenticated),
+                "user_id": self._user_id,
+                "username": self._username,
+                "token": self._auth_token,
+            }
 
     def set_registration_result(
         self, success: bool, message: str, user_id: Optional[str] = None
