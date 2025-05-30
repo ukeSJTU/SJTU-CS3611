@@ -1,6 +1,8 @@
 import threading
 from typing import Optional
 
+from src.common.logger import logger
+
 
 class ApplicationState:
     """
@@ -22,6 +24,8 @@ class ApplicationState:
 
         # Thread safety
         self._lock = threading.RLock()  # Reentrant lock for thread safety
+
+        logger.debug(f"ApplicationState initialized: {self}")
 
     def __str__(self) -> str:
         """Return a string representation of the application state."""
