@@ -2,16 +2,21 @@ import os
 import subprocess
 import sys
 import time
-from typing import Any, Callable, Optional
+from datetime import datetime
+from typing import TYPE_CHECKING, Any, Callable, Optional
 
 import streamlit as st
 
 from src.client.args import get_config_overrides, parse_streamlit_arguments
-from src.client.core.client import ClientCore
 from src.client.state import ApplicationState, NotificationType
 from src.common.config import ClientConfig, load_client_config
 from src.common.env import OPERATION_TIMEOUT_SECONDS, POLL_INTERVAL
 from src.common.logger import logger, setup_logging
+
+if TYPE_CHECKING:
+    from src.client.core.client import ClientCore
+else:
+    from src.client.core.client import ClientCore
 
 
 def initialize_session_state() -> None:
@@ -45,6 +50,14 @@ def initialize_session_state() -> None:
         st.session_state.operation_start_time = None
     if "operation_message" not in st.session_state:
         st.session_state.operation_message = ""  # For the spinner message
+    if "user_status_queried" not in st.session_state:
+        st.session_state.user_status_queried = False
+    if "cached_user_statuses" not in st.session_state:
+        st.session_state.cached_user_statuses = {}
+    if "auto_refresh_status" not in st.session_state:
+        st.session_state.auto_refresh_status = False
+    if "last_auto_refresh" not in st.session_state:
+        st.session_state.last_auto_refresh = 0
 
 
 def handle_operation_polling(
@@ -177,13 +190,16 @@ def handle_state_notification(
     elif notification_type == NotificationType.REGISTRATION_RESULT:
         logger.info(f"Registration result: {data}")
 
-    # TODO: # Handle other notifications
-    # elif notification_type in [
-    #     NotificationType.NEW_PRIVATE_MESSAGE,
-    #     NotificationType.MESSAGE_DELIVERED,
-    #     NotificationType.USER_STATUS_BATCH_UPDATE,
-    # ]:
-    #     logger.info(f"Received notification: {notification_type}")
+    elif notification_type == NotificationType.USER_STATUS_CHANGED:
+        logger.info(f"User status changed: {data}")
+        # Individual user status update
+
+    elif notification_type == NotificationType.USER_STATUS_BATCH_UPDATE:
+        logger.info(f"User status batch update: {len(data) if data else 0} users")
+        # Batch user status update
+
+    else:
+        logger.debug(f"Received notification: {notification_type} with data: {data}")
 
 
 def check_authentication_state() -> None:
@@ -205,9 +221,15 @@ def check_authentication_state() -> None:
         st.session_state.user_id = auth_info.get("user_id", "")
 
         # Query for online users immediately after login
-        # TODO: implement this after we implement user status query
-        # if st.session_state.client_core:
-        #     st.session_state.client_core.query_user_status()
+        # if st.session_state.client_core and hasattr(
+        #     st.session_state.client_core, "presence_service"
+        # ):
+        #     logger.info("Querying user status after successful login")
+        #     if st.session_state.client_core.presence_service.query_all_user_status():
+        #         st.session_state.user_status_queried = True
+        #         logger.info("User status query initiated successfully after login")
+        #     else:
+        #         logger.warning("Failed to query user status after login")
 
         st.success(f"Successfully logged in as {st.session_state.username}")
         st.rerun()
@@ -218,6 +240,10 @@ def check_authentication_state() -> None:
         st.session_state.username = ""
         st.session_state.user_id = ""
         st.session_state.current_conversation = None
+        # Reset user status related session state
+        st.session_state.user_status_queried = False
+        st.session_state.cached_user_statuses = {}
+        st.session_state.auto_refresh_status = False
         st.rerun()
 
 
@@ -243,8 +269,17 @@ def user_dashboard() -> None:
             st.session_state.current_conversation = None
             st.rerun()
 
+    # Query user status immediately after login if not done yet
+    if not st.session_state.get("user_status_queried", False):
+        if client_core.presence_service.query_all_user_status():
+            st.session_state.user_status_queried = True
+            st.rerun()
+
+    # Check for user status updates and refresh UI if needed
+    check_user_status_updates()
+
     # Main content area
-    tab1, tab2 = st.tabs(["User Info", "Server Status"])
+    tab1, tab2, tab3 = st.tabs(["User Info", "Online Users", "Server Status"])
 
     with tab1:
         st.header("User Information")
@@ -275,6 +310,9 @@ def user_dashboard() -> None:
                     st.text(f"{key.replace('_', ' ').title()}: {value}")
 
     with tab2:
+        display_user_status_tab(client_core)
+
+    with tab3:
         st.header("Server Information")
 
         col1, col2 = st.columns(2)
@@ -294,6 +332,156 @@ def user_dashboard() -> None:
                     st.success("✅ Connected to server")
                 else:
                     st.error("❌ Not connected to server")
+
+
+def check_user_status_updates() -> None:
+    """
+    Check for user status updates and refresh UI if needed.
+    This function monitors user status changes and triggers UI updates.
+    """
+    if not st.session_state.app_state:
+        return
+
+    # Check if we have new user status data
+    current_statuses = st.session_state.app_state.get_user_statuses()
+
+    # Compare with cached statuses to detect changes
+    cached_statuses = st.session_state.get("cached_user_statuses", {})
+
+    if current_statuses != cached_statuses:
+        # User statuses have changed, update cache and potentially refresh UI
+        st.session_state.cached_user_statuses = current_statuses
+        logger.info(f"User status update detected: {len(current_statuses)} users")
+
+
+def display_user_status_tab(client_core: "ClientCore") -> None:
+    """
+    Display the user status tab with online/offline users.
+
+    Args:
+        client_core: The client core instance for user status operations.
+    """
+    st.header("User Status")
+
+    # Refresh button to manually query user status
+    col1, col2, col3 = st.columns([1, 1, 2])
+    with col1:
+        if st.button("🔄 Refresh Status", help="Query current user status from server"):
+            with st.spinner("Querying user status..."):
+                if client_core.presence_service.query_all_user_status():
+                    st.success("Status query sent")
+                    time.sleep(1)  # Brief pause to allow server response
+                    st.rerun()
+                else:
+                    st.error("Failed to query user status")
+
+    with col2:
+        # Auto-refresh toggle
+        auto_refresh = st.checkbox(
+            "Auto-refresh",
+            value=st.session_state.get("auto_refresh_status", False),
+            help="Automatically refresh user status every 30 seconds",
+        )
+        st.session_state.auto_refresh_status = auto_refresh
+
+    # Auto-refresh logic
+    if auto_refresh:
+        last_auto_refresh = st.session_state.get("last_auto_refresh", 0)
+        current_time = time.time()
+
+        if current_time - last_auto_refresh > 30:  # 30 seconds
+            if client_core.presence_service.query_all_user_status():
+                st.session_state.last_auto_refresh = current_time
+                st.rerun()
+
+    # Get current user statuses
+    user_statuses = st.session_state.app_state.get_user_statuses()
+
+    if not user_statuses:
+        st.info(
+            "🔍 No user status information available. Click 'Refresh Status' to query the server."
+        )
+        return
+
+    # Separate users by status
+    online_users = []
+    offline_users = []
+    unknown_users = []
+
+    current_user_id = st.session_state.user_id
+
+    for user_status in user_statuses.values():
+        # Skip current user from the list
+        if user_status.user_id == current_user_id:
+            continue
+
+        if user_status.status.value == "ONLINE":
+            online_users.append(user_status)
+        elif user_status.status.value == "OFFLINE":
+            offline_users.append(user_status)
+        else:
+            unknown_users.append(user_status)
+
+    # Sort users by username
+    online_users.sort(key=lambda x: x.username.lower())
+    offline_users.sort(key=lambda x: x.username.lower())
+    unknown_users.sort(key=lambda x: x.username.lower())
+
+    # Display user status summary
+    col1, col2, col3 = st.columns(3)
+    with col1:
+        st.metric("🟢 Online", len(online_users))
+    with col2:
+        st.metric("🔴 Offline", len(offline_users))
+    with col3:
+        st.metric("❓ Unknown", len(unknown_users))
+
+    # Display user lists
+    if online_users:
+        st.subheader("🟢 Online Users")
+        for user in online_users:
+            with st.container():
+                col1, col2, col3 = st.columns([2, 2, 1])
+                with col1:
+                    st.text(f"👤 {user.username}")
+                with col2:
+                    st.text(f"ID: {user.user_id}")
+                with col3:
+                    if user.last_seen:
+                        st.text(f"🕐 {user.last_seen.strftime('%H:%M')}")
+                    else:
+                        st.text("🕐 Now")
+
+    if offline_users:
+        st.subheader("🔴 Offline Users")
+        for user in offline_users:
+            with st.container():
+                col1, col2, col3 = st.columns([2, 2, 1])
+                with col1:
+                    st.text(f"👤 {user.username}")
+                with col2:
+                    st.text(f"ID: {user.user_id}")
+                with col3:
+                    if user.last_seen:
+                        st.text(f"🕐 {user.last_seen.strftime('%m/%d %H:%M')}")
+                    else:
+                        st.text("🕐 Unknown")
+
+    if unknown_users:
+        st.subheader("❓ Unknown Status")
+        for user in unknown_users:
+            with st.container():
+                col1, col2, col3 = st.columns([2, 2, 1])
+                with col1:
+                    st.text(f"👤 {user.username}")
+                with col2:
+                    st.text(f"ID: {user.user_id}")
+                with col3:
+                    st.text("🕐 N/A")
+
+    # Last update timestamp
+    if user_statuses:
+        st.caption(f"Last updated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
 
 
 def registration_page() -> None:

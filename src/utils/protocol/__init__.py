@@ -34,23 +34,33 @@ from .enums import MessageType
 from .messages import (
     BaseMessageEnvelope,
     ErrorResponseMessage,
+    HeartbeatRequestMessage,
+    HeartbeatResponseMessage,
     LoginRequestMessage,
     LoginResponseMessage,
     LogoutRequestMessage,
     LogoutResponseMessage,
+    QueryUserStatusRequestMessage,
+    QueryUserStatusResponseMessage,
     RegisterRequestMessage,
     RegisterResponseMessage,
+    UserStatusUpdateNotificationMessage,
 )
 
 # Import all payload classes and helper models
 from .payloads import (
     ErrorResponsePayload,
+    HeartbeatRequestPayload,
+    HeartbeatResponsePayload,
     LoginRequestPayload,
     LoginResponsePayload,
     LogoutRequestPayload,
     LogoutResponsePayload,
+    QueryUserStatusRequestPayload,
+    QueryUserStatusResponsePayload,
     RegisterRequestPayload,
     RegisterResponsePayload,
+    UserStatusUpdateNotificationPayload,
 )
 
 # Import union types and utilities
@@ -89,6 +99,17 @@ __all__ = [
     "LogoutResponsePayload",
     "LogoutRequestMessage",
     "LogoutResponseMessage",
+    # Presence & Heartbeat
+    "HeartbeatRequestPayload",
+    "HeartbeatResponsePayload",
+    "UserStatusUpdateNotificationPayload",
+    "QueryUserStatusRequestPayload",
+    "QueryUserStatusResponsePayload",
+    "HeartbeatRequestMessage",
+    "HeartbeatResponseMessage",
+    "UserStatusUpdateNotificationMessage",
+    "QueryUserStatusRequestMessage",
+    "QueryUserStatusResponseMessage",
     # Error Handling
     "ErrorResponsePayload",
     "ErrorResponseMessage",

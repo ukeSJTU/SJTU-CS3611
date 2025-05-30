@@ -12,12 +12,17 @@ from pydantic import BaseModel, Field
 
 from .messages import (
     ErrorResponseMessage,
+    HeartbeatRequestMessage,
+    HeartbeatResponseMessage,
     LoginRequestMessage,
     LoginResponseMessage,
     LogoutRequestMessage,
     LogoutResponseMessage,
+    QueryUserStatusRequestMessage,
+    QueryUserStatusResponseMessage,
     RegisterRequestMessage,
     RegisterResponseMessage,
+    UserStatusUpdateNotificationMessage,
 )
 
 # Union of all possible message envelopes for parsing
@@ -31,6 +36,11 @@ AnyMessage = Union[
     LogoutRequestMessage,
     LogoutResponseMessage,
     ErrorResponseMessage,
+    HeartbeatRequestMessage,
+    HeartbeatResponseMessage,
+    UserStatusUpdateNotificationMessage,
+    QueryUserStatusRequestMessage,
+    QueryUserStatusResponseMessage,
 ]
 
 

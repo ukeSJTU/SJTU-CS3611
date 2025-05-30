@@ -18,6 +18,10 @@ from .auth_handlers import (
     handle_register_request,
 )
 from .base import HandlerContext
+from .presence_handlers import (
+    handle_heartbeat_request,
+    handle_query_user_status_request,
+)
 
 # Define a TypeVar for BaseModel subclasses with contravariance
 PayloadT = TypeVar("PayloadT", bound=BaseModel, contravariant=True)
@@ -40,6 +44,9 @@ MESSAGE_HANDLER_MAP: Dict[
     MessageType.REGISTER_REQUEST: handle_register_request,
     MessageType.LOGIN_REQUEST: handle_login_request,
     MessageType.LOGOUT_REQUEST: handle_logout_request,
+    # Presence
+    MessageType.HEARTBEAT_REQUEST: handle_heartbeat_request,
+    MessageType.QUERY_USER_STATUS_REQUEST: handle_query_user_status_request,
 }
 
 # Export all handlers and context for external use

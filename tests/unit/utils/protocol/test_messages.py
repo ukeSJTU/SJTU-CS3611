@@ -8,30 +8,45 @@ functionality, timestamp handling, auto-generated fields, and message validation
 import json
 import uuid
 from datetime import UTC, datetime, timezone
+from typing import TYPE_CHECKING
 
 import pytest
 from pydantic import ValidationError
 
 from src.common.errors import ErrorCode
+from src.common.models import UserId, UserStatus, UserStatusInfo
 from src.utils.protocol.enums import MessageType
 from src.utils.protocol.messages import (
     ErrorResponseMessage,
+    HeartbeatRequestMessage,
+    HeartbeatResponseMessage,
     LoginRequestMessage,
     LoginResponseMessage,
     LogoutRequestMessage,
     LogoutResponseMessage,
+    QueryUserStatusRequestMessage,
+    QueryUserStatusResponseMessage,
     RegisterRequestMessage,
     RegisterResponseMessage,
+    UserStatusUpdateNotificationMessage,
 )
 from src.utils.protocol.payloads import (
     ErrorResponsePayload,
+    HeartbeatRequestPayload,
+    HeartbeatResponsePayload,
     LoginRequestPayload,
     LoginResponsePayload,
     LogoutRequestPayload,
     LogoutResponsePayload,
+    QueryUserStatusRequestPayload,
+    QueryUserStatusResponsePayload,
     RegisterRequestPayload,
     RegisterResponsePayload,
+    UserStatusUpdateNotificationPayload,
 )
+
+if TYPE_CHECKING:
+    pass
 
 
 @pytest.mark.unit
@@ -423,3 +438,221 @@ class TestEdgeCases:
         reconstructed = LoginRequestMessage(**data)
 
         assert reconstructed.timestamp.microsecond == 123456
+
+
+@pytest.mark.unit
+class TestHeartbeatRequestMessage:
+    """Test HeartbeatRequestMessage functionality."""
+
+    def test_valid_heartbeat_request(self) -> None:
+        """Test creating a valid heartbeat request message."""
+        client_timestamp = datetime.now(UTC)
+        payload = HeartbeatRequestPayload(client_timestamp=client_timestamp)
+        message = HeartbeatRequestMessage(
+            token="session_token_123",
+            payload=payload,
+        )
+
+        assert message.type == MessageType.HEARTBEAT_REQUEST
+        assert isinstance(message.payload, HeartbeatRequestPayload)
+        assert message.payload.client_timestamp == client_timestamp
+        assert message.token == "session_token_123"
+
+    def test_type_field_is_literal(self) -> None:
+        """Test that type field is correctly set as literal."""
+        payload = HeartbeatRequestPayload(client_timestamp=datetime.now(UTC))
+        message = HeartbeatRequestMessage(payload=payload)
+
+        assert message.type == MessageType.HEARTBEAT_REQUEST
+
+
+@pytest.mark.unit
+class TestHeartbeatResponseMessage:
+    """Test HeartbeatResponseMessage functionality."""
+
+    def test_valid_heartbeat_response(self) -> None:
+        """Test creating a valid heartbeat response message."""
+        server_timestamp = datetime.now(UTC)
+        payload = HeartbeatResponsePayload(server_timestamp=server_timestamp)
+        correlation_id = uuid.uuid4()
+
+        message = HeartbeatResponseMessage(
+            correlation_id=correlation_id,
+            payload=payload,
+        )
+
+        assert message.type == MessageType.HEARTBEAT_RESPONSE
+        assert isinstance(message.payload, HeartbeatResponsePayload)
+        assert message.payload.server_timestamp == server_timestamp
+        assert message.correlation_id == correlation_id
+
+    def test_type_field_is_literal(self) -> None:
+        """Test that type field is correctly set as literal."""
+        payload = HeartbeatResponsePayload(server_timestamp=datetime.now(UTC))
+        message = HeartbeatResponseMessage(payload=payload)
+
+        assert message.type == MessageType.HEARTBEAT_RESPONSE
+
+
+@pytest.mark.unit
+class TestUserStatusUpdateNotificationMessage:
+    """Test UserStatusUpdateNotificationMessage functionality."""
+
+    def test_valid_status_update_notification(self) -> None:
+        """Test creating a valid user status update notification message."""
+        user_status_info = UserStatusInfo(
+            user_id=UserId("usr_123456789012"),
+            username="testuser",
+            status=UserStatus.ONLINE,
+            last_seen=datetime.now(UTC),
+        )
+        payload = UserStatusUpdateNotificationPayload(content=user_status_info)
+        message = UserStatusUpdateNotificationMessage(payload=payload)
+
+        assert message.type == MessageType.USER_STATUS_UPDATE_NOTIFICATION
+        assert isinstance(message.payload, UserStatusUpdateNotificationPayload)
+        assert message.payload.content.user_id == "usr_123456789012"
+        assert message.payload.content.username == "testuser"
+        assert message.payload.content.status == UserStatus.ONLINE
+
+    def test_offline_status_notification(self) -> None:
+        """Test status update notification for offline user."""
+        user_status_info = UserStatusInfo(
+            user_id=UserId("usr_987654321098"),
+            username="offlineuser",
+            status=UserStatus.OFFLINE,
+            last_seen=datetime(2023, 1, 1, 12, 0, 0, tzinfo=UTC),
+        )
+        payload = UserStatusUpdateNotificationPayload(content=user_status_info)
+        message = UserStatusUpdateNotificationMessage(payload=payload)
+
+        assert message.payload.content.status == UserStatus.OFFLINE
+        assert message.payload.content.last_seen is not None
+
+    def test_type_field_is_literal(self) -> None:
+        """Test that type field is correctly set as literal."""
+        user_status_info = UserStatusInfo(
+            user_id=UserId("usr_123456789012"),
+            username="testuser",
+            status=UserStatus.ONLINE,
+        )
+        payload = UserStatusUpdateNotificationPayload(content=user_status_info)
+        message = UserStatusUpdateNotificationMessage(payload=payload)
+
+        assert message.type == MessageType.USER_STATUS_UPDATE_NOTIFICATION
+
+
+@pytest.mark.unit
+class TestQueryUserStatusRequestMessage:
+    """Test QueryUserStatusRequestMessage functionality."""
+
+    def test_query_specific_users(self) -> None:
+        """Test querying status for specific users."""
+        target_users = ["usr_123456789012", "usr_987654321098", "usr_abcdefghijkl"]
+        payload = QueryUserStatusRequestPayload(target_user_ids=target_users)
+        message = QueryUserStatusRequestMessage(
+            token="session_token_123",
+            payload=payload,
+        )
+
+        assert message.type == MessageType.QUERY_USER_STATUS_REQUEST
+        assert isinstance(message.payload, QueryUserStatusRequestPayload)
+        assert message.payload.target_user_ids == target_users
+        assert message.token == "session_token_123"
+
+    def test_query_all_users_empty_list(self) -> None:
+        """Test querying all users with empty target list."""
+        payload = QueryUserStatusRequestPayload(target_user_ids=[])
+        message = QueryUserStatusRequestMessage(
+            token="session_token_123",
+            payload=payload,
+        )
+
+        assert message.payload.target_user_ids == []
+
+    def test_query_all_users_default(self) -> None:
+        """Test querying all users with default None value."""
+        payload = QueryUserStatusRequestPayload()
+        message = QueryUserStatusRequestMessage(
+            token="session_token_123",
+            payload=payload,
+        )
+
+        assert message.payload.target_user_ids == []
+
+    def test_type_field_is_literal(self) -> None:
+        """Test that type field is correctly set as literal."""
+        payload = QueryUserStatusRequestPayload(target_user_ids=["usr_123456789012"])
+        message = QueryUserStatusRequestMessage(payload=payload)
+
+        assert message.type == MessageType.QUERY_USER_STATUS_REQUEST
+
+
+@pytest.mark.unit
+class TestQueryUserStatusResponseMessage:
+    """Test QueryUserStatusResponseMessage functionality."""
+
+    def test_valid_status_response_multiple_users(self) -> None:
+        """Test response with multiple user status results."""
+        results = [
+            UserStatusInfo(
+                user_id=UserId("usr_123456789012"),
+                username="user1",
+                status=UserStatus.ONLINE,
+                last_seen=datetime.now(UTC),
+            ),
+            UserStatusInfo(
+                user_id=UserId("usr_987654321098"),
+                username="user2",
+                status=UserStatus.OFFLINE,
+                last_seen=datetime(2023, 1, 1, 12, 0, 0, tzinfo=UTC),
+            ),
+            UserStatusInfo(
+                user_id=UserId("usr_abcdefghijkl"),
+                username="user3",
+                status=UserStatus.UNKNOWN,
+            ),
+        ]
+        payload = QueryUserStatusResponsePayload(results=results)
+        correlation_id = uuid.uuid4()
+
+        message = QueryUserStatusResponseMessage(
+            correlation_id=correlation_id,
+            payload=payload,
+        )
+
+        assert message.type == MessageType.QUERY_USER_STATUS_RESPONSE
+        assert isinstance(message.payload, QueryUserStatusResponsePayload)
+        assert len(message.payload.results) == 3
+        assert message.payload.results[0].status == UserStatus.ONLINE
+        assert message.payload.results[1].status == UserStatus.OFFLINE
+        assert message.payload.results[2].status == UserStatus.UNKNOWN
+        assert message.correlation_id == correlation_id
+
+    def test_empty_status_response(self) -> None:
+        """Test response with no user results."""
+        payload = QueryUserStatusResponsePayload(results=[])
+        message = QueryUserStatusResponseMessage(payload=payload)
+
+        assert message.payload.results == []
+
+    def test_single_user_status_response(self) -> None:
+        """Test response with single user status result."""
+        user_status = UserStatusInfo(
+            user_id=UserId("usr_123456789012"),
+            username="singleuser",
+            status=UserStatus.ONLINE,
+            last_seen=datetime.now(UTC),
+        )
+        payload = QueryUserStatusResponsePayload(results=[user_status])
+        message = QueryUserStatusResponseMessage(payload=payload)
+
+        assert len(message.payload.results) == 1
+        assert message.payload.results[0].username == "singleuser"
+
+    def test_type_field_is_literal(self) -> None:
+        """Test that type field is correctly set as literal."""
+        payload = QueryUserStatusResponsePayload(results=[])
+        message = QueryUserStatusResponseMessage(payload=payload)
+
+        assert message.type == MessageType.QUERY_USER_STATUS_RESPONSE

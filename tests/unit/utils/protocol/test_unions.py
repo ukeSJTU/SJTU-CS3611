@@ -6,7 +6,8 @@ MessageWrapper parsing and type discrimination based on the 'type' field.
 """
 
 import uuid
-from datetime import UTC
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, cast
 
 import pytest
 from pydantic import ValidationError
@@ -15,24 +16,36 @@ from src.common.errors import ErrorCode
 from src.utils.protocol.enums import MessageType
 from src.utils.protocol.messages import (
     ErrorResponseMessage,
+    HeartbeatRequestMessage,
+    HeartbeatResponseMessage,
     LoginRequestMessage,
     LoginResponseMessage,
     LogoutRequestMessage,
     LogoutResponseMessage,
+    QueryUserStatusRequestMessage,
+    QueryUserStatusResponseMessage,
     RegisterRequestMessage,
     RegisterResponseMessage,
+    UserStatusUpdateNotificationMessage,
 )
 from src.utils.protocol.payloads import (
     ErrorResponsePayload,
+    HeartbeatRequestPayload,
+    HeartbeatResponsePayload,
     LoginRequestPayload,
     LoginResponsePayload,
     LogoutRequestPayload,
     LogoutResponsePayload,
+    QueryUserStatusResponsePayload,
     RegisterRequestPayload,
     RegisterResponsePayload,
+    UserStatusUpdateNotificationPayload,
 )
 from src.utils.protocol.unions import AnyMessage, MessageWrapper
 from src.utils.protocol.utils import dict2message
+
+if TYPE_CHECKING:
+    pass
 
 
 @pytest.mark.unit
@@ -91,6 +104,59 @@ class TestMessageWrapper:
                 {"success": True, "message": "Logout successful"},
             ),
             (
+                MessageType.HEARTBEAT_REQUEST,
+                HeartbeatRequestMessage,
+                {
+                    "client_timestamp": "2023-01-01T12:00:00Z",
+                },
+            ),
+            (
+                MessageType.HEARTBEAT_RESPONSE,
+                HeartbeatResponseMessage,
+                {
+                    "server_timestamp": "2023-01-01T12:00:00Z",
+                },
+            ),
+            (
+                MessageType.USER_STATUS_UPDATE_NOTIFICATION,
+                UserStatusUpdateNotificationMessage,
+                {
+                    "content": {
+                        "user_id": "usr_123456789012",
+                        "username": "testuser",
+                        "status": "ONLINE",
+                        "last_seen": "2023-01-01T12:00:00Z",
+                    }
+                },
+            ),
+            (
+                MessageType.QUERY_USER_STATUS_REQUEST,
+                QueryUserStatusRequestMessage,
+                {
+                    "target_user_ids": ["usr_123456789012", "usr_987654321098"],
+                },
+            ),
+            (
+                MessageType.QUERY_USER_STATUS_RESPONSE,
+                QueryUserStatusResponseMessage,
+                {
+                    "results": [
+                        {
+                            "user_id": "usr_123456789012",
+                            "username": "user1",
+                            "status": "ONLINE",
+                            "last_seen": "2023-01-01T12:00:00Z",
+                        },
+                        {
+                            "user_id": "usr_987654321098",
+                            "username": "user2",
+                            "status": "OFFLINE",
+                            "last_seen": "2023-01-01T11:00:00Z",
+                        },
+                    ]
+                },
+            ),
+            (
                 MessageType.ERROR_RESPONSE,
                 ErrorResponseMessage,
                 {
@@ -118,7 +184,38 @@ class TestMessageWrapper:
 
         assert isinstance(wrapper.message, message_class)
         assert wrapper.message.type == message_type
-        assert wrapper.message.payload.model_dump() == payload_data
+
+        # Verify that the payload was parsed correctly by checking it's the right type
+        # and that it has the expected structure (serialization round-trip will convert types)
+        assert wrapper.message.payload is not None
+
+        # For datetime/enum containing messages, do type-specific validation
+        if message_type == MessageType.HEARTBEAT_REQUEST:
+            heartbeat_payload = cast(HeartbeatRequestPayload, wrapper.message.payload)
+            assert hasattr(heartbeat_payload, "client_timestamp")
+            assert isinstance(heartbeat_payload.client_timestamp, datetime)
+        elif message_type == MessageType.HEARTBEAT_RESPONSE:
+            heartbeat_payload = cast(HeartbeatResponsePayload, wrapper.message.payload)
+            assert hasattr(heartbeat_payload, "server_timestamp")
+            assert isinstance(heartbeat_payload.server_timestamp, datetime)
+        elif message_type == MessageType.USER_STATUS_UPDATE_NOTIFICATION:
+            status_payload = cast(
+                UserStatusUpdateNotificationPayload, wrapper.message.payload
+            )
+            assert hasattr(status_payload, "content")
+            assert status_payload.content.user_id == payload_data["content"]["user_id"]
+            assert (
+                status_payload.content.username == payload_data["content"]["username"]
+            )
+        elif message_type == MessageType.QUERY_USER_STATUS_RESPONSE:
+            response_payload = cast(
+                QueryUserStatusResponsePayload, wrapper.message.payload
+            )
+            assert hasattr(response_payload, "results")
+            assert len(response_payload.results) == len(payload_data["results"])
+        else:
+            # For simpler messages without complex types, we can still do direct comparison
+            assert wrapper.message.payload.model_dump() == payload_data
 
     def test_wrapper_with_optional_fields(self) -> None:
         """Test MessageWrapper with optional fields like token and correlation_id."""

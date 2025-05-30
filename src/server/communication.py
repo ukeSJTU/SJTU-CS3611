@@ -27,19 +27,19 @@ class IClientCommunicator(ABC):
         """
         pass
 
-    # @abstractmethod
-    # async def broadcast_to_specific_users(
-    #     self,
-    #     recipient_user_ids: List[str],
-    #     message_type: MessageType,
-    #     payload: BaseModel,
-    # ) -> None:
-    #     """
-    #     Sends a message to a list of specified users.
-    #     Used for targeted notifications like new private messages to recipients,
-    #     group messages to members, etc.
-    #     """
-    #     pass
+    @abstractmethod
+    async def broadcast_to_specific_users(
+        self,
+        recipient_user_ids: List[UserId],
+        message_type: MessageType,
+        payload: BaseModel,
+    ) -> None:
+        """
+        Sends a message to a list of specified users.
+        Used for targeted notifications like new private messages to recipients,
+        group messages to members, etc.
+        """
+        pass
 
     # @abstractmethod
     # async def broadcast_user_status_update(
@@ -104,21 +104,21 @@ class ClientCommunicator(IClientCommunicator):
 
     # TODO: consider adding send_error_response
 
-    # async def broadcast_to_specific_users(
-    #     self,
-    #     recipient_user_ids: List[str],
-    #     message_type: MessageType,
-    #     payload: BaseModel,
-    # ) -> None:
-    #     if not recipient_user_ids:
-    #         logger.warning(
-    #             f"broadcast_to_specific_users called with empty recipient_user_ids for {message_type}"
-    #         )
-    #         return
-    #     logger.info(
-    #         f"Broadcasting to users {recipient_user_ids}: Type={message_type}, Payload={payload}"
-    #     )
-    #     await self._send_to_listed_users_func(recipient_user_ids, message_type, payload)
+    async def broadcast_to_specific_users(
+        self,
+        recipient_user_ids: List[UserId],
+        message_type: MessageType,
+        payload: BaseModel,
+    ) -> None:
+        if not recipient_user_ids:
+            logger.warning(
+                f"broadcast_to_specific_users called with empty recipient_user_ids for {message_type}"
+            )
+            return
+        logger.info(
+            f"Broadcasting to users {recipient_user_ids}: Type={message_type}, Payload={payload}"
+        )
+        await self._send_to_listed_users_func(recipient_user_ids, message_type, payload)
 
     # async def broadcast_user_status_update(
     #     self,

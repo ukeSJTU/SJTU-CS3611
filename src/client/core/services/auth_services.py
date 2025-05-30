@@ -16,11 +16,13 @@ from src.utils.protocol import (
     RegisterRequestMessage,
     RegisterRequestPayload,
 )
+from src.utils.protocol.unions import AnyMessage
 
-from .base_services import BaseService
+from .base_services import BaseService, PostActionStrategy
 
 if TYPE_CHECKING:
     from ...state import ApplicationState
+    from ..client import ClientCore
     from ..connection import ConnectionManager
 
 
@@ -149,3 +151,19 @@ class AuthService(BaseService):
         except Exception as e:
             logger.error(f"AuthService: Error sending logout request: {e}")
             return False
+
+
+class RetrieveUserStatusPostActionStrategy(PostActionStrategy):
+    """
+    Strategy for retrieving user status after login.
+    """
+
+    def should_execute(
+        self, message: AnyMessage, app_state: "ApplicationState"
+    ) -> bool:
+        """Determine if the post-action strategy should be executed."""
+        return message.type == MessageType.LOGIN_RESPONSE
+
+    def execute(self, client_core: "ClientCore", message: AnyMessage) -> None:
+        """Execute the post-action strategy."""
+        client_core.presence_service.query_all_user_status()

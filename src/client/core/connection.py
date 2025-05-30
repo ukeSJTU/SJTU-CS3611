@@ -4,6 +4,8 @@ Connection module for client core operations.
 This module manages network connections and message dispatching.
 """
 
+import threading
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Callable, Optional
 
 from src.client.core.network_manager import NetworkManager
@@ -11,7 +13,12 @@ from src.common.config import ClientConfig
 from src.common.exceptions import ProtocolError
 from src.common.logger import logger
 from src.common.network import pack_message_envelope, parse_json_payload_to_envelope
-from src.utils.protocol import AnyMessage
+from src.utils.protocol import (
+    AnyMessage,
+    HeartbeatRequestMessage,
+    HeartbeatRequestPayload,
+    MessageType,
+)
 
 if TYPE_CHECKING:
     from ..state import ApplicationState
@@ -45,6 +52,11 @@ class ConnectionManager:
 
         # Connection state
         self._is_connected: bool = False
+
+        # Heartbeat mechanism
+        self._heartbeat_interval: int = 15  # TODO: check if we need to coordinate the interval between client and server
+        self._heartbeat_thread: Optional[threading.Thread] = None
+        self._stop_heartbeat_event: threading.Event = threading.Event()
 
         # UI Callbacks
         self.on_connected_ui_callback: Callable[[], None] = lambda: None
@@ -103,6 +115,8 @@ class ConnectionManager:
             success = self.network_manager.connect()
             if success:
                 self._is_connected = True
+                # Start heartbeat mechanism
+                self._start_heartbeat()
                 # Notify UI
                 self.on_connected_ui_callback()
                 logger.info(
@@ -209,6 +223,56 @@ class ConnectionManager:
 
         # Notify UI
         self.on_disconnected_ui_callback("Connection lost")
+
+        # Heartbeat mechanism
+
+    def _start_heartbeat(self) -> None:
+        """Start the heartbeat thread."""
+        if self._heartbeat_thread is not None and self._heartbeat_thread.is_alive():
+            return
+
+        self._stop_heartbeat_event.clear()
+        self._heartbeat_thread = threading.Thread(
+            target=self._heartbeat_loop, name="HeartbeatThread", daemon=True
+        )
+        self._heartbeat_thread.start()
+        logger.debug("Heartbeat thread started")
+
+    def _stop_heartbeat(self) -> None:
+        """Stop the heartbeat thread."""
+        if self._heartbeat_thread is None or not self._heartbeat_thread.is_alive():
+            return
+
+        self._stop_heartbeat_event.set()
+        self._heartbeat_thread.join(timeout=2.0)
+        self._heartbeat_thread = None
+        logger.debug("Heartbeat thread stopped")
+
+    def _heartbeat_loop(self) -> None:
+        """Heartbeat loop that sends periodic heartbeat messages."""
+        logger.debug("Starting heartbeat loop")
+
+        while not self._stop_heartbeat_event.is_set():
+            try:
+                # Wait for the specified interval or until stop event
+                if self._stop_heartbeat_event.wait(timeout=self._heartbeat_interval):
+                    break  # Stop event was set
+
+                # Send heartbeat if still connected and authenticated
+                if self._is_connected and self.app_state.is_authenticated():
+                    payload = HeartbeatRequestPayload(
+                        client_timestamp=datetime.now(UTC)
+                    )
+                    envelope = HeartbeatRequestMessage(
+                        type=MessageType.HEARTBEAT_REQUEST, payload=payload
+                    )
+                    self.send_message(envelope)
+                    logger.debug("Sent heartbeat")
+
+            except Exception as e:
+                logger.error(f"Error in heartbeat loop: {e}")
+
+        logger.debug("Heartbeat loop ended")
 
     @property
     def is_connected(self) -> bool:

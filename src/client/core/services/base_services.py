@@ -5,12 +5,15 @@ This module provides the base class that all service classes inherit from,
 providing common functionality for request construction and sending.
 """
 
+from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING
 
 from src.common.logger import logger
+from src.utils.protocol.unions import AnyMessage
 
 if TYPE_CHECKING:
     from ...state import ApplicationState
+    from ..client import ClientCore
     from ..connection import ConnectionManager
 
 
@@ -45,3 +48,21 @@ class BaseService:
     def is_authenticated(self) -> bool:
         """Check if user is authenticated."""
         return self._app_state.is_authenticated()
+
+
+class PostActionStrategy(ABC):
+    """
+    Abstract Base Class for handling post-action operations.
+    """
+
+    @abstractmethod
+    def should_execute(
+        self, message: AnyMessage, app_state: "ApplicationState"
+    ) -> bool:
+        """Determine if the post-action strategy should be executed."""
+        pass
+
+    @abstractmethod
+    def execute(self, client_core: "ClientCore", message: AnyMessage) -> None:
+        """Execute the post-action strategy."""
+        pass
