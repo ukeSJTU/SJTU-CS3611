@@ -4,7 +4,7 @@ Heartbeat message handlers.
 This module contains handlers for heartbeat-related operations.
 """
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, List
 
 from src.common.logger import logger
 from src.common.models import UserStatusInfo
@@ -58,7 +58,7 @@ class PresenceHandler:
         logger.debug(f"Received status for {len(payload.results)} users")
 
         # Update application state
-        user_statuses = []
+        user_statuses: List[UserStatusInfo] = []
 
         logger.debug(f"Received status for {len(payload.results)} users")
 
@@ -74,7 +74,7 @@ class PresenceHandler:
             user_statuses.append(user_status)
 
         # Batch update user statuses
-        # self.app_state.update_user_statuses(user_statuses)
+        self.app_state.update_user_statuses(user_statuses)
 
     def handle_user_status_update_notification(
         self, message: UserStatusUpdateNotificationMessage
@@ -91,8 +91,4 @@ class PresenceHandler:
         )
 
         # Update application state
-        # self.app_state.update_user_status(
-        #     user_id=payload.content.user_id,
-        #     username=payload.content.username,
-        #     status=payload.content.status,
-        # )
+        self.app_state.update_user_status(user_status=payload.content)
