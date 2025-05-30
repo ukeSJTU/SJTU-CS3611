@@ -115,3 +115,12 @@ class PresenceService(BaseService):
             return False
 
         return self._query_user_status(user_ids)
+
+    def query_all_user_status(self) -> bool:
+        """
+        Query the status of all users.
+
+        Returns:
+            bool: True if request was sent successfully
+        """
+        return self._query_user_status(None)
