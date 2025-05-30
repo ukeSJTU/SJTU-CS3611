@@ -112,8 +112,13 @@ def handle_logout():
     global client_core
     print("\n--- Logout ---")
     if client_core.logout():
-        print("Logout request sent.")
+        print("Logout request sent. Waiting for server response...")
         logger.info("Logout request sent.")
+        auth_event.clear()
+        auth_event.wait(timeout=10)  # Wait for logout response to be processed
+        if not auth_event.is_set():
+            print("No response from server for logout.")
+            logger.warning("Timeout waiting for logout response from server.")
         # App state will be updated by callback
     else:
         print("Failed to send logout request.")
@@ -160,15 +165,13 @@ def main_menu():
             # list_groups()
         elif choice == "8":
             handle_logout()
-            break  # Go back to pre-login menu
+            return  # Go back to pre-login menu
         elif choice == "0":
             print("Exiting...")
             logger.info("User chose to exit from main menu.")
             if client_core.app_state.is_authenticated():
-                client_core.logout()
-                time.sleep(0.5)
-            client_core.disconnect()
-            return
+                handle_logout()
+            break
         else:
             print("Invalid choice. Please try again.")
         time.sleep(0.1)
@@ -217,15 +220,25 @@ def main(config: ClientConfig):
         sys.exit(1)
 
     try:
-        if pre_login_menu():
-            if client_core.app_state.is_authenticated():
-                logger.error(
-                    "Authentication successful. Following steps not implemented. Exiting."
-                )
-                # main_menu() # TODO: add main_menu after implementing auth_services - main_menu
+        while True:
+            if pre_login_menu():
+                if client_core.app_state.is_authenticated():
+                    main_menu()
+                    # After main_menu, check if still authenticated
+                    if not client_core.app_state.is_authenticated():
+                        # If not authenticated (i.e. user logged out), continue outer loop to pre_login_menu
+                        continue
+                    else:
+                        # If still authenticated, user chose to exit
+                        break
+                else:
+                    logger.warning(
+                        "Authentication failed after pre_login_menu. Exiting."
+                    )
+                    print("Authentication failed. Exiting.")
             else:
-                logger.warning("Authentication failed after pre_login_menu. Exiting.")
-                print("Authentication failed. Exiting.")
+                logger.warning("User chose to exit from pre_login_menu. Exiting.")
+                break
     except KeyboardInterrupt:
         print("\nCtrl+C detected. Exiting...")
         logger.info("Ctrl+C detected, initiating shutdown.")
@@ -235,7 +248,7 @@ def main(config: ClientConfig):
         logger.info("Demo client shutting down...")
         if client_core:
             if client_core.app_state.is_authenticated():
-                # client_core.logout()  # TODO: add logout after implementing auth_services - logout
+                client_core.logout()
                 time.sleep(0.5)
             client_core.disconnect()
         logger.info("Demo client shutdown complete.")

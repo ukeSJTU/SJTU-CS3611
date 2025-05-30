@@ -150,4 +150,5 @@ class ClientCore:
         Returns:
             bool: True if request was sent successfully
         """
+
         return self.auth_service.logout()
