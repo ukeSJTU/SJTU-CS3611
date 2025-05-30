@@ -1,3 +1,4 @@
+import threading
 from typing import Optional
 
 
@@ -19,6 +20,9 @@ class ApplicationState:
         self._username: Optional[str] = None
         self._auth_token: Optional[str] = None
 
+        # Thread safety
+        self._lock = threading.RLock()  # Reentrant lock for thread safety
+
     def __str__(self) -> str:
         """Return a string representation of the application state."""
         # TODO: consider a safer approach to print the application state in production
@@ -35,3 +39,13 @@ class ApplicationState:
     def __repr__(self) -> str:
         """Return a string representation of the application state."""
         return self.__str__()
+
+    def is_authenticated(self) -> bool:
+        """
+        Check if the user is authenticated.
+
+        Returns:
+            True if the user is authenticated, False otherwise.
+        """
+        with self._lock:
+            return self._authenticated
