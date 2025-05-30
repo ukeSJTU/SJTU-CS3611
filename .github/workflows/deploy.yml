@@ -48,32 +48,63 @@ jobs:
             - name: Verify deployment
               run: |
                   ssh ${{ secrets.USERNAME }}@${{ secrets.HOST }} << 'EOF'
+                    set -e
+                    
                     echo "Verifying deployment status..."
                     
+                    # Setup environment variables
+                    export PATH="$HOME/.nvm/versions/node/$(node -v)/bin:$PATH"
+                    export NVM_DIR="$HOME/.nvm"
+                    [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
+                    
                     # Navigate to project directory
-                    cd ${{ secrets.PROJECT_PATH || '/var/www/your-project' }}
+                    PROJECT_PATH="${{ secrets.PROJECT_PATH }}"
+                    if [ -z "$PROJECT_PATH" ]; then
+                      PROJECT_PATH="/home/ecs-user/Projects/whisper"
+                    fi
+                    cd "$PROJECT_PATH"
                     
                     # Wait for services to start
                     sleep 5
+                    
+                    # Check if PM2 is available
+                    if ! command -v pm2 &> /dev/null; then
+                      echo "PM2 not found in PATH, trying to locate..."
+                      # Try common PM2 locations
+                      if [ -f "$HOME/.nvm/versions/node/$(node -v)/bin/pm2" ]; then
+                        export PATH="$HOME/.nvm/versions/node/$(node -v)/bin:$PATH"
+                      elif [ -f "/usr/local/bin/pm2" ]; then
+                        export PATH="/usr/local/bin:$PATH"
+                      elif [ -f "$HOME/.local/bin/pm2" ]; then
+                        export PATH="$HOME/.local/bin:$PATH"
+                      else
+                        echo "ERROR: PM2 not found"
+                        exit 1
+                      fi
+                    fi
+                    
+                    # Verify PM2 is now accessible
+                    echo "Using PM2 at: $(which pm2)"
                     
                     # Check PM2 process status
                     echo "Checking PM2 processes..."
                     pm2 status
                     
-                    # Check if specific apps are running
-                    if pm2 describe whisper-server | grep -q "online"; then
-                      echo "whisper-server is running"
-                    else
-                      echo "ERROR: whisper-server is not running"
-                      exit 1
-                    fi
+                    # Function to check if PM2 app is running
+                    check_pm2_app() {
+                      local app_name=$1
+                      if pm2 describe "$app_name" 2>/dev/null | grep -q "online"; then
+                        echo "$app_name is running"
+                        return 0
+                      else
+                        echo "ERROR: $app_name is not running"
+                        return 1
+                      fi
+                    }
                     
-                    if pm2 describe whisper-web-ui | grep -q "online"; then
-                      echo "whisper-web-ui is running"
-                    else
-                      echo "ERROR: whisper-web-ui is not running"
-                      exit 1
-                    fi
+                    # Check if specific apps are running
+                    check_pm2_app "whisper-server"
+                    check_pm2_app "whisper-web-ui"
                     
                     echo "All PM2 processes are running successfully"
                   EOF
@@ -85,4 +116,5 @@ jobs:
                     echo "Deployment completed successfully"
                   else
                     echo "Deployment failed, please check logs"
+                    exit 1
                   fi
