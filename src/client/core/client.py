@@ -1,7 +1,13 @@
 from typing import Optional
 
+from src.client.core.connection import ConnectionManager
+from src.client.core.handlers.auth_handlers import AuthHandler
+from src.client.core.services.auth_services import AuthService
 from src.client.state import ApplicationState
 from src.common.config import ClientConfig
+from src.common.logger import logger
+from src.utils.protocol.enums import MessageType
+from src.utils.protocol.unions import AnyMessage
 
 
 class ClientCore:
@@ -26,3 +32,41 @@ class ClientCore:
 
         # Initialize application state
         self.app_state = app_state if app_state is not None else ApplicationState()
+
+        # Initialize connection manager
+        self.connection_manager = ConnectionManager(client_config, self.app_state)
+
+        # Set up message dispatcher callback
+        self.connection_manager.set_client_core_dispatcher(self._dispatch_message)
+
+        # Initialize services
+        self.auth_service = AuthService(self.connection_manager, self.app_state)
+
+        # Initialize handlers
+        self.auth_handler = AuthHandler(self.app_state)
+
+    def _dispatch_message(self, message: AnyMessage) -> None:
+        """
+        Dispatch decoded messages from ConnectionManager to appropriate handlers.
+
+        Args:
+            message: The decoded message to process
+        """
+        try:
+            # Authentication responses
+            if message.type == MessageType.REGISTER_RESPONSE:
+                self.auth_handler.handle_register_response(message)
+            elif message.type == MessageType.LOGIN_RESPONSE:
+                self.auth_handler.handle_login_response(message)
+            elif message.type == MessageType.LOGOUT_RESPONSE:
+                self.auth_handler.handle_logout_response(message)
+
+            # Error response
+            elif message.type == MessageType.ERROR_RESPONSE:
+                logger.error(f"ClientCore: Received error response: {message.payload}")
+
+            else:
+                logger.warning(f"ClientCore: Unhandled message type: {message.type}")
+
+        except Exception as e:
+            logger.error(f"ClientCore: Error dispatching message: {e}")
