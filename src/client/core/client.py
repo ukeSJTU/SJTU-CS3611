@@ -105,6 +105,8 @@ class ClientCore:
             # Presence responses
             elif message.type == MessageType.HEARTBEAT_RESPONSE:
                 self.presence_handler.handle_heartbeat_response(message)
+            elif message.type == MessageType.QUERY_USER_STATUS_RESPONSE:
+                self.presence_handler.handle_query_user_status_response(message)
 
             # Error response
             elif message.type == MessageType.ERROR_RESPONSE:

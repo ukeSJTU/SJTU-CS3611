@@ -7,7 +7,13 @@ This module contains handlers for heartbeat-related operations.
 from typing import TYPE_CHECKING
 
 from src.common.logger import logger
-from src.utils.protocol import HeartbeatResponseMessage, HeartbeatResponsePayload
+from src.common.models import UserStatusInfo
+from src.utils.protocol import (
+    HeartbeatResponseMessage,
+    HeartbeatResponsePayload,
+    QueryUserStatusResponseMessage,
+    QueryUserStatusResponsePayload,
+)
 
 if TYPE_CHECKING:
     from ...state import ApplicationState
@@ -36,3 +42,34 @@ class PresenceHandler:
         _payload: HeartbeatResponsePayload = message.payload
         logger.debug("Received heartbeat response")
         # TODO: the returned server_timestamp could be used for clock synchronization if needed
+
+    def handle_query_user_status_response(
+        self, message: QueryUserStatusResponseMessage
+    ) -> None:
+        """
+        Process response to user status query.
+
+        Args:
+            message: The user status query response.
+        """
+        payload: QueryUserStatusResponsePayload = message.payload
+        logger.debug(f"Received status for {len(payload.results)} users")
+
+        # Update application state
+        user_statuses = []
+
+        logger.debug(f"Received status for {len(payload.results)} users")
+
+        for status_info in payload.results:
+            # Extract username, with fallback to user_id if not available
+            user_status = UserStatusInfo(
+                user_id=status_info.user_id,
+                username=status_info.username,
+                status=status_info.status,
+                last_seen=status_info.last_seen,
+            )
+            logger.info(f"Received status for {user_status}")
+            user_statuses.append(user_status)
+
+        # Batch update user statuses
+        # self.app_state.update_user_statuses(user_statuses)
