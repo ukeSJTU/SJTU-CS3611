@@ -85,6 +85,28 @@ def handle_registration():
         print("Username and password cannot be empty.")
 
 
+def handle_login():
+    """Handle user login."""
+    global client_core
+    print("\n--- Login ---")
+    username = input("Enter username: ").strip()
+    password = input("Enter password: ").strip()
+    if username and password:
+        auth_event.clear()
+        if client_core.login(username, password):
+            print("Login request sent. Waiting for server response...")
+            logger.info(f"Login request sent for username: {username}")
+            auth_event.wait(timeout=10)  # Wait for server response
+            if not auth_event.is_set():
+                print("No response from server for login.")
+                logger.warning("Timeout waiting for login response from server.")
+        else:
+            print("Failed to send login request.")
+            logger.error("ClientCore failed to send login request.")
+    else:
+        print("Username and password cannot be empty.")
+
+
 def pre_login_menu():
     """Display menu for registration or login."""
     global client_core
@@ -100,7 +122,7 @@ def pre_login_menu():
             handle_registration()
         elif choice == "2":
             pass
-            # handle_login() # TODO: add login after implementing auth_services - login
+            handle_login()
         elif choice == "0":
             print("Exiting...")
             logger.info("User chose to exit from pre-login menu.")
