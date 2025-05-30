@@ -6,21 +6,31 @@ constraints, serialization, and error handling.
 """
 
 import uuid
-from typing import Any, Dict
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Any, Dict
 
 import pytest
 from pydantic import ValidationError
 
 from src.common.errors import ErrorCode
+from src.common.models import UserId, UserStatus, UserStatusInfo
 from src.utils.protocol.payloads import (
     ErrorResponsePayload,
+    HeartbeatRequestPayload,
+    HeartbeatResponsePayload,
     LoginRequestPayload,
     LoginResponsePayload,
     LogoutRequestPayload,
     LogoutResponsePayload,
+    QueryUserStatusRequestPayload,
+    QueryUserStatusResponsePayload,
     RegisterRequestPayload,
     RegisterResponsePayload,
+    UserStatusUpdateNotificationPayload,
 )
+
+if TYPE_CHECKING:
+    pass
 
 
 @pytest.mark.unit
@@ -343,6 +353,276 @@ class TestErrorResponsePayload:
 
         with pytest.raises(ValidationError):
             ErrorResponsePayload(error_message="Error")  # type: ignore
+
+
+@pytest.mark.unit
+class TestHeartbeatRequestPayload:
+    """Test HeartbeatRequestPayload validation."""
+
+    def test_valid_heartbeat_request(self) -> None:
+        """Test creating a valid heartbeat request payload."""
+        client_timestamp = datetime.now(UTC)
+        payload = HeartbeatRequestPayload(client_timestamp=client_timestamp)
+
+        assert payload.client_timestamp == client_timestamp
+        assert payload.client_timestamp.tzinfo == UTC
+
+    def test_heartbeat_with_naive_datetime(self) -> None:
+        """Test heartbeat request with naive datetime (no automatic UTC conversion in payload)."""
+        naive_timestamp = datetime(2023, 1, 1, 12, 0, 0)
+        payload = HeartbeatRequestPayload(client_timestamp=naive_timestamp)
+
+        # Payloads don't automatically convert naive datetime to UTC
+        assert payload.client_timestamp.tzinfo is None
+        assert payload.client_timestamp == naive_timestamp
+
+    def test_missing_required_fields(self) -> None:
+        """Test that missing required fields raise ValidationError."""
+        with pytest.raises(ValidationError):
+            HeartbeatRequestPayload()  # type: ignore
+
+    def test_extra_fields_forbidden(self) -> None:
+        """Test that extra fields are forbidden."""
+        with pytest.raises(ValidationError):
+            HeartbeatRequestPayload(
+                client_timestamp=datetime.now(UTC),
+                extra_field="not_allowed",  # type: ignore
+            )
+
+
+@pytest.mark.unit
+class TestHeartbeatResponsePayload:
+    """Test HeartbeatResponsePayload validation."""
+
+    def test_valid_heartbeat_response(self) -> None:
+        """Test creating a valid heartbeat response payload."""
+        server_timestamp = datetime.now(UTC)
+        payload = HeartbeatResponsePayload(server_timestamp=server_timestamp)
+
+        assert payload.server_timestamp == server_timestamp
+        assert payload.server_timestamp.tzinfo == UTC
+
+    def test_heartbeat_response_with_naive_datetime(self) -> None:
+        """Test heartbeat response with naive datetime (no automatic UTC conversion in payload)."""
+        naive_timestamp = datetime(2023, 1, 1, 12, 0, 0)
+        payload = HeartbeatResponsePayload(server_timestamp=naive_timestamp)
+
+        # Payloads don't automatically convert naive datetime to UTC
+        assert payload.server_timestamp.tzinfo is None
+        assert payload.server_timestamp == naive_timestamp
+
+    def test_missing_required_fields(self) -> None:
+        """Test that missing required fields raise ValidationError."""
+        with pytest.raises(ValidationError):
+            HeartbeatResponsePayload()  # type: ignore
+
+    def test_extra_fields_forbidden(self) -> None:
+        """Test that extra fields are forbidden."""
+        with pytest.raises(ValidationError):
+            HeartbeatResponsePayload(
+                server_timestamp=datetime.now(UTC),
+                extra_field="not_allowed",  # type: ignore
+            )
+
+
+@pytest.mark.unit
+class TestUserStatusUpdateNotificationPayload:
+    """Test UserStatusUpdateNotificationPayload validation."""
+
+    def test_valid_online_status_notification(self) -> None:
+        """Test creating a valid online status update notification payload."""
+        user_status_info = UserStatusInfo(
+            user_id=UserId("usr_123456789012"),
+            username="testuser",
+            status=UserStatus.ONLINE,
+            last_seen=datetime.now(UTC),
+        )
+        payload = UserStatusUpdateNotificationPayload(content=user_status_info)
+
+        assert payload.content.user_id == "usr_123456789012"
+        assert payload.content.username == "testuser"
+        assert payload.content.status == UserStatus.ONLINE
+        assert payload.content.last_seen is not None
+
+    def test_valid_offline_status_notification(self) -> None:
+        """Test creating a valid offline status update notification payload."""
+        user_status_info = UserStatusInfo(
+            user_id=UserId("usr_987654321098"),
+            username="offlineuser",
+            status=UserStatus.OFFLINE,
+            last_seen=datetime(2023, 1, 1, 12, 0, 0, tzinfo=UTC),
+        )
+        payload = UserStatusUpdateNotificationPayload(content=user_status_info)
+
+        assert payload.content.user_id == "usr_987654321098"
+        assert payload.content.username == "offlineuser"
+        assert payload.content.status == UserStatus.OFFLINE
+        assert payload.content.last_seen is not None
+
+    def test_unknown_status_notification(self) -> None:
+        """Test status update notification for unknown user."""
+        user_status_info = UserStatusInfo(
+            user_id=UserId("usr_unknownuser01"),
+            username="unknownuser",
+            status=UserStatus.UNKNOWN,
+        )
+        payload = UserStatusUpdateNotificationPayload(content=user_status_info)
+
+        assert payload.content.status == UserStatus.UNKNOWN
+        assert payload.content.last_seen is None
+
+    def test_missing_required_fields(self) -> None:
+        """Test that missing required fields raise ValidationError."""
+        with pytest.raises(ValidationError):
+            UserStatusUpdateNotificationPayload()  # type: ignore
+
+    def test_extra_fields_forbidden(self) -> None:
+        """Test that extra fields are forbidden."""
+        user_status_info = UserStatusInfo(
+            user_id=UserId("usr_123456789012"),
+            username="testuser",
+            status=UserStatus.ONLINE,
+        )
+        with pytest.raises(ValidationError):
+            UserStatusUpdateNotificationPayload(
+                content=user_status_info,
+                extra_field="not_allowed",  # type: ignore
+            )
+
+
+@pytest.mark.unit
+class TestQueryUserStatusRequestPayload:
+    """Test QueryUserStatusRequestPayload validation."""
+
+    def test_query_specific_users(self) -> None:
+        """Test query for specific users."""
+        target_users = ["usr_123456789012", "usr_987654321098", "usr_abcdefghijkl"]
+        payload = QueryUserStatusRequestPayload(target_user_ids=target_users)
+
+        assert payload.target_user_ids == target_users
+
+    def test_query_empty_list(self) -> None:
+        """Test query with empty target list (returns all online users)."""
+        payload = QueryUserStatusRequestPayload(target_user_ids=[])
+
+        assert payload.target_user_ids == []
+
+    def test_query_default_value(self) -> None:
+        """Test query with default None value (should become empty list)."""
+        payload = QueryUserStatusRequestPayload()
+
+        assert payload.target_user_ids == []
+
+    def test_query_single_user(self) -> None:
+        """Test query for single user."""
+        payload = QueryUserStatusRequestPayload(target_user_ids=["usr_123456789012"])
+
+        assert payload.target_user_ids == ["usr_123456789012"]
+
+    def test_large_user_list(self) -> None:
+        """Test query with large number of users."""
+        target_users = [f"usr_{i:012d}" for i in range(100)]
+        payload = QueryUserStatusRequestPayload(target_user_ids=target_users)
+
+        assert payload.target_user_ids is not None
+        assert len(payload.target_user_ids) == 100
+        assert payload.target_user_ids[0] == "usr_000000000000"
+        assert payload.target_user_ids[-1] == "usr_000000000099"
+
+    def test_extra_fields_forbidden(self) -> None:
+        """Test that extra fields are forbidden."""
+        with pytest.raises(ValidationError):
+            QueryUserStatusRequestPayload(
+                target_user_ids=["usr_123456789012"],
+                extra_field="not_allowed",  # type: ignore
+            )
+
+
+@pytest.mark.unit
+class TestQueryUserStatusResponsePayload:
+    """Test QueryUserStatusResponsePayload validation."""
+
+    def test_valid_multiple_user_response(self) -> None:
+        """Test response with multiple user status results."""
+        results = [
+            UserStatusInfo(
+                user_id=UserId("usr_123456789012"),
+                username="user1",
+                status=UserStatus.ONLINE,
+                last_seen=datetime.now(UTC),
+            ),
+            UserStatusInfo(
+                user_id=UserId("usr_987654321098"),
+                username="user2",
+                status=UserStatus.OFFLINE,
+                last_seen=datetime(2023, 1, 1, 12, 0, 0, tzinfo=UTC),
+            ),
+            UserStatusInfo(
+                user_id=UserId("usr_abcdefghijkl"),
+                username="user3",
+                status=UserStatus.UNKNOWN,
+            ),
+        ]
+        payload = QueryUserStatusResponsePayload(results=results)
+
+        assert len(payload.results) == 3
+        assert payload.results[0].username == "user1"
+        assert payload.results[0].status == UserStatus.ONLINE
+        assert payload.results[1].username == "user2"
+        assert payload.results[1].status == UserStatus.OFFLINE
+        assert payload.results[2].username == "user3"
+        assert payload.results[2].status == UserStatus.UNKNOWN
+
+    def test_empty_response(self) -> None:
+        """Test response with no user results."""
+        payload = QueryUserStatusResponsePayload(results=[])
+
+        assert payload.results == []
+
+    def test_single_user_response(self) -> None:
+        """Test response with single user result."""
+        user_status = UserStatusInfo(
+            user_id=UserId("usr_123456789012"),
+            username="singleuser",
+            status=UserStatus.ONLINE,
+            last_seen=datetime.now(UTC),
+        )
+        payload = QueryUserStatusResponsePayload(results=[user_status])
+
+        assert len(payload.results) == 1
+        assert payload.results[0].username == "singleuser"
+        assert payload.results[0].status == UserStatus.ONLINE
+
+    def test_large_result_set(self) -> None:
+        """Test response with large number of user results."""
+        results = [
+            UserStatusInfo(
+                user_id=UserId(f"usr_{i:012d}"),
+                username=f"user{i}",
+                status=UserStatus.ONLINE if i % 2 == 0 else UserStatus.OFFLINE,
+                last_seen=datetime.now(UTC) if i % 3 == 0 else None,
+            )
+            for i in range(50)
+        ]
+        payload = QueryUserStatusResponsePayload(results=results)
+
+        assert len(payload.results) == 50
+        assert payload.results[0].username == "user0"
+        assert payload.results[0].status == UserStatus.ONLINE
+        assert payload.results[1].status == UserStatus.OFFLINE
+
+    def test_missing_required_fields(self) -> None:
+        """Test that missing required fields raise ValidationError."""
+        with pytest.raises(ValidationError):
+            QueryUserStatusResponsePayload()  # type: ignore
+
+    def test_extra_fields_forbidden(self) -> None:
+        """Test that extra fields are forbidden."""
+        with pytest.raises(ValidationError):
+            QueryUserStatusResponsePayload(
+                results=[],
+                extra_field="not_allowed",  # type: ignore
+            )
 
 
 @pytest.mark.unit
