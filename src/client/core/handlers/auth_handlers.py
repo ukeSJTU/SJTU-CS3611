@@ -86,9 +86,25 @@ class AuthHandler:
         Args:
             message: The logout response message.
         """
-        payload: LogoutResponsePayload = message.payload  # type: ignore
+        payload: LogoutResponsePayload = message.payload
         logger.info(f"Received logout response: {payload.success}")
 
         # Update authentication state regardless of success
         # (client should consider itself logged out even if server had an issue)
-        # TODO: update authentication state
+        if payload.success:
+            self.app_state.set_authenticated(
+                authenticated=False,
+                user_id=None,
+                username=None,
+                token=None,
+            )
+        else:
+            logger.error(
+                f"Logout failed: {payload.message}. But continuing to consider client logged out."
+            )
+            self.app_state.set_authenticated(
+                authenticated=False,
+                user_id=None,
+                username=None,
+                token=None,
+            )
