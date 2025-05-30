@@ -67,7 +67,11 @@ else
     log_info "Database already exists"
 fi
 
-# Step 4: Setup Nginx configuration
+# Step 4: Generate TLS certificates
+log_info "Generating TLS certificates..."
+bash scripts/generate_tls.sh
+
+# Step 5: Setup Nginx configuration
 log_info "Configuring Nginx..."
 if [ -f "configs/$NGINX_SITE_NAME.conf" ]; then
     # Backup existing Nginx configuration
