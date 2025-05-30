@@ -61,6 +61,9 @@ class AuthService(BaseService):
             return False
 
         try:
+            # Store username for registration response handling
+            self._app_state._registered_username = username
+
             # Create register request
             payload = RegisterRequestPayload(
                 username=username,
@@ -73,12 +76,17 @@ class AuthService(BaseService):
             success = self._connection_manager.send_message(envelope)
             if success:
                 logger.info(
-                    f"AuthService: Sent registration request for user {username}"
+                    f"AuthService: Sent registration request for user {username} and saving username as {self._app_state._registered_username}"
                 )
+            else:
+                # Clear stored username if sending failed
+                self._app_state._registered_username = None
             return success
 
         except Exception as e:
             logger.error(f"AuthService: Error sending registration request: {e}")
+            # Clear stored username on error
+            self._app_state._registered_username = None
             return False
 
     def login(self, username: str, password: str) -> bool:

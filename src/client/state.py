@@ -44,6 +44,12 @@ class ApplicationState:
         # Last error information
         self._last_error: Optional[Dict[str, Any]] = None
 
+        # Registration state
+        self._registration_result: Optional[Dict[str, Any]] = None
+        self._registered_username: Optional[str] = (
+            None  # Store username after successful registration
+        )
+
         # Notification system
         self._notification_callbacks: List[NotificationCallback] = []
 
@@ -183,7 +189,10 @@ class ApplicationState:
             }
 
     def set_registration_result(
-        self, success: bool, message: str, user_id: Optional[str] = None
+        self,
+        success: bool,
+        message: str,
+        user_id: Optional[str] = None,
     ) -> None:
         """
         Set the result of a registration attempt.
@@ -203,6 +212,34 @@ class ApplicationState:
                 NotificationType.REGISTRATION_RESULT, self._registration_result
             )
             logger.debug(f"Registration result: {self._registration_result}")
+
+    def get_registration_result(self) -> Optional[Dict[str, Any]]:
+        """
+        Get the last registration result.
+
+        Returns:
+            Dictionary with registration result, or None if no result.
+        """
+        with self._lock:
+            if self._registration_result:
+                return dict(self._registration_result)
+            return None
+
+    def get_registered_username_for_autofill(self) -> Optional[str]:
+        """
+        Get the username from successful registration for auto-filling login form.
+
+        Returns:
+            The registered username, or None if no successful registration.
+        """
+        with self._lock:
+            return self._registered_username
+
+    def clear_registered_username_autofill(self) -> None:
+        """Clear the stored registered username after it has been used for auto-fill."""
+        with self._lock:
+            self._registered_username = None
+            logger.debug("Cleared registered username for auto-fill")
 
     # Error handling methods
 
