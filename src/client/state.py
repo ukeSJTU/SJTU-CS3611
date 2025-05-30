@@ -4,6 +4,7 @@ from enum import Enum, auto
 from typing import Any, Callable, Dict, List, Optional
 
 from src.common.logger import logger
+from src.common.models import UserId, UserStatusInfo
 
 
 class NotificationType(Enum):
@@ -12,6 +13,10 @@ class NotificationType(Enum):
     # Authentication state changes
     AUTH_STATE_CHANGED = auto()
     REGISTRATION_RESULT = auto()
+
+    # User status notifications
+    USER_STATUS_CHANGED = auto()
+    USER_STATUS_BATCH_UPDATE = auto()
 
     # Error notifications
     ERROR_OCCURRED = auto()
@@ -49,6 +54,9 @@ class ApplicationState:
         self._registered_username: Optional[str] = (
             None  # Store username after successful registration
         )
+
+        # User status cache
+        self._user_statuses: Dict[UserId, UserStatusInfo] = {}
 
         # Notification system
         self._notification_callbacks: List[NotificationCallback] = []
@@ -240,6 +248,67 @@ class ApplicationState:
         with self._lock:
             self._registered_username = None
             logger.debug("Cleared registered username for auto-fill")
+
+    # User status methods
+
+    def update_user_status(
+        self,
+        user_status: UserStatusInfo,
+    ) -> None:
+        """
+        Update the status of a user.
+
+        Args:
+            user_status: The UserStatusInfo object to update.
+        """
+        with self._lock:
+            # Store in user statuses dictionary
+            self._user_statuses[user_status.user_id] = user_status
+
+            # Notify listeners
+            self._notify_listeners(NotificationType.USER_STATUS_CHANGED, user_status)
+
+            logger.debug(f"Updated status for user {user_status}")
+
+    def update_user_statuses(self, statuses: List[UserStatusInfo]) -> None:
+        """
+        Update the statuses of multiple users at once.
+
+        Args:
+            statuses: List of UserStatus objects to update.
+        """
+        with self._lock:
+            # Update each status
+            for status in statuses:
+                self._user_statuses[status.user_id] = status
+
+            # Notify listeners with batch update
+            self._notify_listeners(NotificationType.USER_STATUS_BATCH_UPDATE, statuses)
+
+            logger.debug(f"Updated statuses for {len(statuses)} users")
+
+    def get_user_status(self, user_id: UserId) -> Optional[UserStatusInfo]:
+        """
+        Get the status of a specific user.
+
+        Args:
+            user_id: The ID of the user.
+
+        Returns:
+            The UserStatus if found, None otherwise.
+        """
+        with self._lock:
+            return self._user_statuses.get(user_id)
+
+    def get_user_statuses(self) -> Dict[UserId, UserStatusInfo]:
+        """
+        Get the status of all known users.
+
+        Returns:
+            Dictionary of user IDs to UserStatus objects.
+        """
+        with self._lock:
+            return dict(self._user_statuses)
 
     # Error handling methods
 
