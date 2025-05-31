@@ -11,6 +11,8 @@ import ssl
 import threading
 from typing import Callable, Optional
 
+from streamlit.runtime.scriptrunner import add_script_run_ctx, get_script_run_ctx
+
 from src.common.config import TLSClientConfig
 from src.common.exceptions import NetworkError
 from src.common.logger import logger
@@ -208,12 +210,14 @@ class NetworkManager:
         self._sender_thread = threading.Thread(
             target=self._sender_loop, name="NetworkSenderThread", daemon=True
         )
+        add_script_run_ctx(self._sender_thread, get_script_run_ctx())
         self._sender_thread.start()
 
         # Start listener thread
         self._listener_thread = threading.Thread(
             target=self._listener_loop, name="NetworkListenerThread", daemon=True
         )
+        add_script_run_ctx(self._listener_thread, get_script_run_ctx())
         self._listener_thread.start()
 
         logger.debug("Sender and listener threads started")
