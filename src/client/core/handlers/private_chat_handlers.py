@@ -51,17 +51,25 @@ class PrivateChatHandler:
         payload: PrivateChatMessageSentAckPayload = message.payload
         logger.debug(f"Received message sent ack: {payload.server_message_id}")
 
-        # Find the message in our state by server message ID
-        # Note: This assumes we store messages with their server-assigned IDs
-        # If the client generates message IDs, we might need a mapping mechanism
-        existing_message = self.app_state.get_message_by_id(payload.server_message_id)
-
-        if existing_message:
-            logger.debug(
-                f"Confirmed message {payload.server_message_id} was successfully sent"
+        if payload.client_message_id and payload.server_message_id:
+            updated_message = self.app_state.confirm_sent_message(
+                client_message_id=payload.client_message_id,
+                server_message_id=payload.server_message_id,
+                message_timestamp=message.timestamp,  # Using ACK's timestamp
+                # TODO: should use server_message_id's creation time instead of ACK's timestamp
             )
-            # The message is already in our state from when we sent it
-            # We could add additional acknowledgment tracking here if needed
+
+            if updated_message:
+                logger.info(
+                    f"Successfully confirmed and updated message: client_id={payload.client_message_id} "
+                    f"to server_id={payload.server_message_id}."
+                )
+            else:
+                logger.warning(
+                    f"Failed to confirm message with client_id={payload.client_message_id}. "
+                    f"It might have already been processed or not found."
+                )
+
         else:
             logger.warning(
                 f"Received ack for unknown message: {payload.server_message_id}"
@@ -160,5 +168,4 @@ class PrivateChatHandler:
         logger.info(
             f"Received private chat message recall acknowledgment: {payload.recalled_server_message_id}"
         )
-
         # TODO: not implemented yet
