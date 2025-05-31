@@ -18,7 +18,7 @@ from typing import List, Optional, Union
 from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator
 
 from src.common.errors import ErrorCode
-from src.common.models import UserStatusInfo
+from src.common.models import MessageContent, UserStatusInfo
 
 # --- Authentication & User Management Payloads ---
 
@@ -178,6 +178,53 @@ class QueryUserStatusResponsePayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     results: List[UserStatusInfo]
+
+
+# --- Private Chat Payloads ---
+
+
+class SendPrivateChatMessageRequestPayload(BaseModel):
+    """
+    Payload for sending a private chat message to another user.
+
+    Supports both plaintext and end-to-end encrypted messages.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    recipient_user_id: str
+    content: MessageContent
+    client_message_id: Optional[str] = None  # UUID as string
+
+
+class PrivateChatMessageSentAckPayload(BaseModel):
+    """
+    Acknowledgment payload for private chat message sends.
+
+    The server sends this to confirm successful reception and processing.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    status_message: str
+    server_message_id: str  # UUID as string
+    client_message_id: Optional[str] = None  # UUID as string
+
+
+class ReceivePrivateChatMessageNotificationPayload(BaseModel):
+    """
+    Notification payload for an incoming private chat message.
+
+    For E2EE messages, the content field contains the encrypted message.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    server_message_id: str  # UUID as string
+    sender_user_id: str  # UUID as string
+    sender_username: str
+    content: MessageContent
+    message_timestamp: datetime
 
 
 # --- Error Response Payload ---

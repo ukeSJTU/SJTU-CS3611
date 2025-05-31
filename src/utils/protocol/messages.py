@@ -24,10 +24,12 @@ from .payloads import (
     LoginResponsePayload,
     LogoutRequestPayload,
     LogoutResponsePayload,
+    PrivateChatMessageSentAckPayload,
     QueryUserStatusRequestPayload,
     QueryUserStatusResponsePayload,
     RegisterRequestPayload,
     RegisterResponsePayload,
+    SendPrivateChatMessageRequestPayload,
     UserStatusUpdateNotificationPayload,
 )
 
@@ -199,6 +201,35 @@ class QueryUserStatusResponseMessage(BaseMessageEnvelope):
         MessageType.QUERY_USER_STATUS_RESPONSE
     )
     payload: QueryUserStatusResponsePayload
+
+
+# --- Private Chat Messages ---
+
+
+class SendPrivateChatMessageRequestMessage(BaseMessageEnvelope):
+    """Message envelope for send private chat message requests."""
+
+    type: Literal[MessageType.SEND_PRIVATE_CHAT_MESSAGE_REQUEST] = (
+        MessageType.SEND_PRIVATE_CHAT_MESSAGE_REQUEST
+    )
+    payload: SendPrivateChatMessageRequestPayload
+
+
+class PrivateChatMessageSentAckMessage(BaseMessageEnvelope):
+    """Message envelope for private chat message sent acknowledgments."""
+
+    type: Literal[MessageType.PRIVATE_CHAT_MESSAGE_SENT_ACK] = (
+        MessageType.PRIVATE_CHAT_MESSAGE_SENT_ACK
+    )
+    payload: PrivateChatMessageSentAckPayload
+
+
+class ReceivePrivateChatMessageNotificationMessage(BaseMessageEnvelope):
+    """Message envelope for receive private chat message notifications."""
+
+    type: Literal[MessageType.RECEIVE_PRIVATE_CHAT_MESSAGE_NOTIFICATION] = (
+        MessageType.RECEIVE_PRIVATE_CHAT_MESSAGE_NOTIFICATION
+    )
 
 
 # --- Error Response Message ---
