@@ -172,6 +172,187 @@
 
 ---
 
+好的，我们将在您现有的一对一聊天协议基础上添加撤回消息的功能。
+
+核心思路是：
+
+1.  **发送方** 发起一个撤回请求，指明要撤回的**服务器消息 ID (`server_message_id`)**。
+2.  **服务器** 验证请求（例如，是否是消息的原始发送者，是否在允许的时间窗口内——如果需要定义时间窗口的话），然后通知**接收方**该消息已被撤回。
+3.  **接收方客户端** 收到撤回通知后，在其本地将对应消息标记为已撤回或直接移除。
+4.  服务器也会给发送方一个撤回操作的确认。
+
+由于端到端加密 (E2EE) 的特性，服务器无法读取消息内容，也无法“删除”已发送到接收方设备并可能已被解密的消息内容。撤回操作本质上是发送一个“指令”，告知接收方客户端“请将 ID 为 X 的消息视为已撤回”。接收方客户端负责执行此操作。
+
+以下是协议的补充部分：
+
+---
+
+## 3.3. 撤回私聊消息 (Recall Private Message)
+
+本节定义了用户撤回已发送私聊消息的机制。撤回操作针对的是 `server_message_id`。
+
+### 3.3.1. `RECALL_PRIVATE_CHAT_MESSAGE_REQUEST` (Client -> Server, from Sender)
+
+-   **消息类型 ID**: `204`
+-   **JSON `type` 字符串**: `"RECALL_PRIVATE_CHAT_MESSAGE_REQUEST"`
+
+当用户希望撤回一条已发送的消息时，客户端向服务器发送此请求。
+
+**JSON 示例:**
+
+```json
+{
+    "message_id": "r3c4ll_req_uuid_001",
+    "type": "RECALL_PRIVATE_CHAT_MESSAGE_REQUEST",
+    "timestamp": "2025-05-15T11:10:00Z",
+    "token": "current_user_session_token",
+    "correlation_id": null,
+    "payload": {
+        "recipient_user_id": "usr_friend456",
+        "server_message_id_to_recall": "srv_msg_xyz789",
+        "client_recall_request_id": "client_recall_uuid_001"
+    }
+}
+```
+
+**Payload 参数:**
+| 参数名 | 类型 | Optional? | 描述 | 示例 |
+| -------------------------------- | ------ | --------- | ---------------------------------------------------------------------- | ------------------------- |
+| `recipient_user_id` | string | 否 | 原始消息接收者的用户 ID (即与谁的聊天会话中的消息)。 | `"usr_friend456"` |
+| `server_message_id_to_recall` | string | 否 | 需要被撤回的消息在服务器端生成的唯一 ID (`server_message_id`)。 | `"srv_msg_xyz789"` |
+| `client_recall_request_id` | string | 是 | 客户端生成的撤回请求 ID，用于追踪撤回请求的状态。服务端在 ACK 中会回显此 ID。 | `"client_recall_uuid_001"`|
+
+---
+
+### 3.3.2. `PRIVATE_CHAT_MESSAGE_RECALLED_ACK` (Server -> Client, to Sender)
+
+-   **消息类型 ID**: `205`
+-   **JSON `type` 字符串**: `"PRIVATE_CHAT_MESSAGE_RECALLED_ACK"`
+
+服务器在处理完撤回请求后，向发起撤回的客户端发送此确认消息。
+
+**JSON 示例 (成功):**
+
+```json
+{
+    "message_id": "ack_recall_srv_uuid_002",
+    "type": "PRIVATE_CHAT_MESSAGE_RECALLED_ACK",
+    "timestamp": "2025-05-15T11:10:01Z",
+    "token": null,
+    "correlation_id": "r3c4ll_req_uuid_001",
+    "payload": {
+        "status_code": 200,
+        "status_message": "Message recall request processed successfully.",
+        "recalled_server_message_id": "srv_msg_xyz789",
+        "client_recall_request_id": "client_recall_uuid_001"
+    }
+}
+```
+
+**JSON 示例 (失败 - 例如消息不存在或超时):**
+
+```json
+{
+    "message_id": "ack_recall_srv_uuid_003",
+    "type": "PRIVATE_CHAT_MESSAGE_RECALLED_ACK",
+    "timestamp": "2025-05-15T11:10:02Z",
+    "token": null,
+    "correlation_id": "r3c4ll_req_uuid_002",
+    "payload": {
+        "status_code": 404,
+        "status_message": "Message not found or recall window expired.",
+        "recalled_server_message_id": "srv_msg_nonexistent123",
+        "client_recall_request_id": "client_recall_uuid_002"
+    }
+}
+```
+
+**Payload 参数:**
+| 参数名 | 类型 | Optional? | 描述 | 示例 |
+| -------------------------------- | ------ | --------- | -------------------------------------------------------------------- | --------------------------------------------- |
+| `status_code` | int | 否 | 撤回操作的状态码 (例如 200 表示成功, 403 禁止, 404 未找到, 410 超时等)。 | `200` |
+| `status_message` | string | 否 | 描述撤回操作结果的消息。 | `"Message recall request processed successfully."` |
+| `recalled_server_message_id` | string | 否 | 被尝试撤回的消息的 `server_message_id`。 | `"srv_msg_xyz789"` |
+| `client_recall_request_id` | string | 是 | 如果客户端在请求中提供了此 ID，服务器将其回显。 | `"client_recall_uuid_001"` |
+
+---
+
+### 3.3.3. `RECEIVE_PRIVATE_CHAT_MESSAGE_RECALLED_NOTIFICATION` (Server -> Client, to Recipient)
+
+-   **消息类型 ID**: `206`
+-   **JSON `type` 字符串**: `"RECEIVE_PRIVATE_CHAT_MESSAGE_RECALLED_NOTIFICATION"`
+
+当一条消息被发送者撤回后，服务器向该消息的接收方发送此通知。
+
+**JSON 示例:**
+
+```json
+{
+    "message_id": "ntf_recall_srv_uuid_004",
+    "type": "RECEIVE_PRIVATE_CHAT_MESSAGE_RECALLED_NOTIFICATION",
+    "timestamp": "2025-05-15T11:10:03Z",
+    "token": null,
+    "correlation_id": null,
+    "payload": {
+        "server_message_id_recalled": "srv_msg_xyz789",
+        "recalled_by_user_id": "usr_sender123",
+        "chat_partner_user_id": "usr_sender123",
+        "recall_timestamp": "2025-05-15T11:10:00Z"
+    }
+}
+```
+
+**Payload 参数:**
+| 参数名 | 类型 | Optional? | 描述 | 示例 |
+| ------------------------------- | --------------- | --------- | ------------------------------------------------------------------------ | ------------------------- |
+| `server_message_id_recalled` | string | 否 | 被撤回的消息的 `server_message_id`。接收方客户端根据此 ID 找到并处理本地消息。 | `"srv_msg_xyz789"` |
+| `recalled_by_user_id` | string | 否 | 发起撤回操作的用户 ID (即原始消息的发送者)。 | `"usr_sender123"` |
+| `chat_partner_user_id` | string | 否 | 对于接收方而言，这是其聊天对象的 ID，即消息的发送者。 | `"usr_sender123"` |
+| `recall_timestamp` | string (ISO8601)| 否 | 撤回操作发生的原始时间戳（即发送方客户端发起撤回请求的时间）。 | `"2025-05-15T11:10:00Z"` |
+
+---
+
+## 撤回消息处理规则 (Message Recall Handling Rules)
+
+### 服务器处理规则:
+
+1.  **验证请求**:
+    -   验证 `token` 的有效性。
+    -   验证发起撤回请求的用户是否是 `server_message_id_to_recall` 对应消息的原始发送者。
+    -   **(可选)** 检查消息是否在允许的撤回时间窗口内（例如，发送后的 X 分钟内）。如果超出时间窗口，可以拒绝撤回。
+    -   检查消息是否存在且尚未被撤回。
+2.  **处理撤回**:
+    -   如果验证通过，服务器应记录该消息已被撤回（例如，在数据库中标记）。这可以防止将来再次尝试传递该消息（如果它之前因接收方离线而未送达）。
+    -   向发起撤回的客户端发送 `PRIVATE_CHAT_MESSAGE_RECALLED_ACK`。
+    -   向消息的接收方客户端（`recipient_user_id`）发送 `RECEIVE_PRIVATE_CHAT_MESSAGE_RECALLED_NOTIFICATION`。如果接收方当前不在线，则在其下次上线时发送此通知，类似于离线消息推送。
+3.  **E2EE 消息**: 对于 E2EE 消息，服务器无法访问或修改消息内容。撤回操作仅针对消息的元数据和传递状态。服务器的角色是通知相关客户端发生了撤回事件。
+4.  **明文消息**: 对于明文消息，服务器理论上可以从其存储中删除消息体（如果它有存储的话），但主要目的仍然是通知客户端。
+
+### 客户端处理规则 (发送方):
+
+1.  **发起撤回**: 用户选择撤回某条已发送的消息。客户端应使用该消息的 `server_message_id` (在 `PRIVATE_CHAT_MESSAGE_SENT_ACK` 中获得) 来构建 `RECALL_PRIVATE_CHAT_MESSAGE_REQUEST`。
+2.  **处理确认**:
+    -   收到 `PRIVATE_CHAT_MESSAGE_RECALLED_ACK` 后，根据 `status_code` 更新本地 UI。
+    -   如果成功，可以在本地将对应消息标记为“已撤回”或更新其显示状态。
+    -   如果失败 (例如超时、消息已被对方读取且服务器策略不允许再撤回等)，则向用户显示相应的错误信息。
+
+### 客户端处理规则 (接收方):
+
+1.  **接收撤回通知**: 收到 `RECEIVE_PRIVATE_CHAT_MESSAGE_RECALLED_NOTIFICATION`。
+2.  **处理消息**:
+    -   根据 `payload.server_message_id_recalled` 找到本地存储的对应消息。
+    -   将该消息标记为“已撤回”。UI 上通常会显示类似“此消息已被撤回”的提示，而不是直接删除，以免造成对话上下文的困惑。
+    -   **重要**: 如果消息是 E2EE 并且已被解密并存储在本地，客户端应确保该解密后的内容不再对用户可见。具体实现可以是删除解密内容，或用占位符替换。
+    -   如果收到针对一条不存在的 `server_message_id` 的撤回通知（例如，由于网络延迟或状态不同步，消息在撤回通知到达前已被本地删除），客户端应静默忽略或记录一个低优先级的日志。
+
+### 对 E2EE 模式的影响:
+
+-   撤回功能不破坏 E2EE 的安全性。服务器仍然不知道消息内容。
+-   撤回的“效力”依赖于接收方客户端的正确实现。如果接收方客户端被篡改或不遵守协议，它可能不会隐藏已接收和解密的消息。
+-   一旦消息在接收端被解密并显示，撤回操作无法保证消息内容完全从接收者的视野或记忆中消失，它主要是在应用层面移除消息的展示。
+
+---
+
 ## 数据结构定义
 
 ### `MessageContent`
