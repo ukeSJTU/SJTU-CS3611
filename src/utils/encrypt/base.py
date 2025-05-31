@@ -12,6 +12,7 @@ import hmac
 import os
 from typing import Literal, Optional, Tuple, Union
 
+import nacl._sodium
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519, x25519
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -1041,3 +1042,29 @@ class CryptoProvider:
         hash_value = hashlib.sha512(data).digest()
         logger.debug(f"SHA-512 hash computed: {hash_value.hex()[:16]}...")
         return hash_value
+
+    def ed25519_to_x25519_pubkey(
+        self, ed25519_public_key: Ed25519PublicKey
+    ) -> X25519PublicKey:
+        """
+        Convert an Ed25519 public key to an X25519 public key using PyNaCl's libsodium functions.
+        """
+        # 获取Ed25519公钥的原始字节
+        ed25519_bytes = ed25519_public_key.public_bytes(
+            encoding=serialization.Encoding.Raw, format=serialization.PublicFormat.Raw
+        )
+
+        # Use libsodium's conversion function
+        x25519_bytes = nacl._sodium.ffi.new("unsigned char[]", 32)
+
+        ret = nacl._sodium.lib.crypto_sign_ed25519_pk_to_curve25519(
+            x25519_bytes, ed25519_bytes
+        )
+
+        if ret != 0:
+            raise RuntimeError("Ed25519 to X25519 conversion failed")
+
+        # Convert to bytes
+        x25519_raw_bytes = bytes(nacl._sodium.ffi.buffer(x25519_bytes, 32))
+
+        return X25519PublicKey.from_public_bytes(x25519_raw_bytes)
