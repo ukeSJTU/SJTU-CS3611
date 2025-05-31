@@ -1,12 +1,15 @@
 from abc import ABC, abstractmethod
+from datetime import datetime
 from typing import List, Optional
 
 import aiosqlite
 
 from src.common.logger import logger
 from src.common.models import (
+    MessageContent,
     OneTimePreKeyId,
     OTPKeyStatus,
+    PrivateChatMessage,
     SessionToken,
     SignedPreKeyId,
     StoredOneTimePreKey,
@@ -17,6 +20,7 @@ from src.common.models import (
 )
 
 from ..database import prekey as db_prekey
+from ..database import private_chat as db_private_chat
 from ..database import session as db_session
 from ..database import user as db_user
 from ..database.db_init import initialize_database as init_db_tables
@@ -353,6 +357,135 @@ class IStorage(ABC):
         """
         pass
 
+    # --- Private Chat Operations ---
+    @abstractmethod
+    async def create_private_chat_message(
+        self,
+        sender_user_id: UserId,
+        recipient_user_id: UserId,
+        content: MessageContent,
+        message_id: Optional[str] = None,
+    ) -> Optional[PrivateChatMessage]:
+        """
+        Create a new private chat message.
+
+        Args:
+            sender_user_id: User ID of the sender
+            recipient_user_id: User ID of the recipient
+            content: Message content
+            message_id: Optional message ID (generated if not provided)
+
+        Returns:
+            PrivateChatMessage model if successful, None otherwise
+        """
+        pass
+
+    @abstractmethod
+    async def get_private_chat_message_by_id(
+        self, message_id: str
+    ) -> Optional[PrivateChatMessage]:
+        """
+        Retrieve a private chat message by its message ID.
+
+        Args:
+            message_id: Message ID to look up
+
+        Returns:
+            PrivateChatMessage model if found, None otherwise
+        """
+        pass
+
+    @abstractmethod
+    async def get_private_chat_messages_between_users(
+        self,
+        user_id1: UserId,
+        user_id2: UserId,
+        limit: Optional[int] = None,
+        offset: Optional[int] = None,
+        before_timestamp: Optional[datetime] = None,
+    ) -> List[PrivateChatMessage]:
+        """
+        Retrieve private chat messages between two users.
+
+        Args:
+            user_id1: First user ID
+            user_id2: Second user ID
+            limit: Optional limit on number of messages returned
+            offset: Optional offset for pagination
+            before_timestamp: Optional timestamp to get messages before this time
+
+        Returns:
+            List of PrivateChatMessage models
+        """
+        pass
+
+    @abstractmethod
+    async def get_private_chat_messages_for_user(
+        self,
+        user_id: UserId,
+        limit: Optional[int] = None,
+        offset: Optional[int] = None,
+        before_timestamp: Optional[datetime] = None,
+    ) -> List[PrivateChatMessage]:
+        """
+        Retrieve all private chat messages for a user (sent or received).
+
+        Args:
+            user_id: User ID to get messages for
+            limit: Optional limit on number of messages returned
+            offset: Optional offset for pagination
+            before_timestamp: Optional timestamp to get messages before this time
+
+        Returns:
+            List of PrivateChatMessage models
+        """
+        pass
+
+    @abstractmethod
+    async def delete_private_chat_message(self, message_id: str) -> bool:
+        """
+        Delete a private chat message by its message ID.
+
+        Args:
+            message_id: Message ID to delete
+
+        Returns:
+            True if successful, False otherwise
+        """
+        pass
+
+    @abstractmethod
+    async def count_private_chat_messages_between_users(
+        self, user_id1: UserId, user_id2: UserId
+    ) -> int:
+        """
+        Count the number of private chat messages between two users.
+
+        Args:
+            user_id1: First user ID
+            user_id2: Second user ID
+
+        Returns:
+            Number of messages between the users
+        """
+        pass
+
+    @abstractmethod
+    async def get_recent_conversations_for_user(
+        self, user_id: UserId, limit: Optional[int] = None
+    ) -> List[dict]:
+        """
+        Get recent conversations for a user with the last message in each conversation.
+
+        Args:
+            user_id: User ID to get conversations for
+            limit: Optional limit on number of conversations returned
+
+        Returns:
+            List of dictionaries containing conversation info with last message
+        """
+        pass
+
 
 class DatabaseStorageService(IStorage):
     """
@@ -637,3 +770,174 @@ class DatabaseStorageService(IStorage):
                 f"Error deleting used one-time pre-keys for user {user_id}: {str(e)}"
             )
             return 0
+
+    # --- Private Chat Operations ---
+    async def create_private_chat_message(
+        self,
+        sender_user_id: UserId,
+        recipient_user_id: UserId,
+        content: MessageContent,
+        message_id: Optional[str] = None,
+    ) -> Optional[PrivateChatMessage]:
+        """
+        Create a new private chat message.
+
+        Args:
+            sender_user_id: User ID of the sender
+            recipient_user_id: User ID of the recipient
+            content: Message content
+            message_id: Optional message ID (generated if not provided)
+
+        Returns:
+            PrivateChatMessage model if successful, None otherwise
+        """
+        try:
+            async with aiosqlite.connect(self.db_path) as db:
+                return await db_private_chat.create_private_chat_message(
+                    db, sender_user_id, recipient_user_id, content, message_id
+                )
+        except Exception as e:
+            logger.error(f"Error creating private chat message: {str(e)}")
+            return None
+
+    async def get_private_chat_message_by_id(
+        self, message_id: str
+    ) -> Optional[PrivateChatMessage]:
+        """
+        Retrieve a private chat message by its message ID.
+
+        Args:
+            message_id: Message ID to look up
+
+        Returns:
+            PrivateChatMessage model if found, None otherwise
+        """
+        try:
+            async with aiosqlite.connect(self.db_path) as db:
+                return await db_private_chat.get_private_chat_message_by_id(
+                    db, message_id
+                )
+        except Exception as e:
+            logger.error(f"Error getting private chat message by ID: {str(e)}")
+            return None
+
+    async def get_private_chat_messages_between_users(
+        self,
+        user_id1: UserId,
+        user_id2: UserId,
+        limit: Optional[int] = None,
+        offset: Optional[int] = None,
+        before_timestamp: Optional[datetime] = None,
+    ) -> List[PrivateChatMessage]:
+        """
+        Retrieve private chat messages between two users.
+
+        Args:
+            user_id1: First user ID
+            user_id2: Second user ID
+            limit: Optional limit on number of messages returned
+            offset: Optional offset for pagination
+            before_timestamp: Optional timestamp to get messages before this time
+
+        Returns:
+            List of PrivateChatMessage models
+        """
+        try:
+            async with aiosqlite.connect(self.db_path) as db:
+                return await db_private_chat.get_private_chat_messages_between_users(
+                    db, user_id1, user_id2, limit, offset, before_timestamp
+                )
+        except Exception as e:
+            logger.error(f"Error getting private chat messages between users: {str(e)}")
+            return []
+
+    async def get_private_chat_messages_for_user(
+        self,
+        user_id: UserId,
+        limit: Optional[int] = None,
+        offset: Optional[int] = None,
+        before_timestamp: Optional[datetime] = None,
+    ) -> List[PrivateChatMessage]:
+        """
+        Retrieve all private chat messages for a user (sent or received).
+
+        Args:
+            user_id: User ID to get messages for
+            limit: Optional limit on number of messages returned
+            offset: Optional offset for pagination
+            before_timestamp: Optional timestamp to get messages before this time
+
+        Returns:
+            List of PrivateChatMessage models
+        """
+        try:
+            async with aiosqlite.connect(self.db_path) as db:
+                return await db_private_chat.get_private_chat_messages_for_user(
+                    db, user_id, limit, offset, before_timestamp
+                )
+        except Exception as e:
+            logger.error(f"Error getting private chat messages for user: {str(e)}")
+            return []
+
+    async def delete_private_chat_message(self, message_id: str) -> bool:
+        """
+        Delete a private chat message by its message ID.
+
+        Args:
+            message_id: Message ID to delete
+
+        Returns:
+            True if successful, False otherwise
+        """
+        try:
+            async with aiosqlite.connect(self.db_path) as db:
+                return await db_private_chat.delete_private_chat_message(db, message_id)
+        except Exception as e:
+            logger.error(f"Error deleting private chat message: {str(e)}")
+            return False
+
+    async def count_private_chat_messages_between_users(
+        self, user_id1: UserId, user_id2: UserId
+    ) -> int:
+        """
+        Count the number of private chat messages between two users.
+
+        Args:
+            user_id1: First user ID
+            user_id2: Second user ID
+
+        Returns:
+            Number of messages between the users
+        """
+        try:
+            async with aiosqlite.connect(self.db_path) as db:
+                return await db_private_chat.count_private_chat_messages_between_users(
+                    db, user_id1, user_id2
+                )
+        except Exception as e:
+            logger.error(
+                f"Error counting private chat messages between users: {str(e)}"
+            )
+            return 0
+
+    async def get_recent_conversations_for_user(
+        self, user_id: UserId, limit: Optional[int] = None
+    ) -> List[dict]:
+        """
+        Get recent conversations for a user with the last message in each conversation.
+
+        Args:
+            user_id: User ID to get conversations for
+            limit: Optional limit on number of conversations returned
+
+        Returns:
+            List of dictionaries containing conversation info with last message
+        """
+        try:
+            async with aiosqlite.connect(self.db_path) as db:
+                return await db_private_chat.get_recent_conversations_for_user(
+                    db, user_id, limit
+                )
+        except Exception as e:
+            logger.error(f"Error getting recent conversations for user: {str(e)}")
+            return []
