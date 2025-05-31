@@ -27,6 +27,7 @@ from .payloads import (
     PrivateChatMessageSentAckPayload,
     QueryUserStatusRequestPayload,
     QueryUserStatusResponsePayload,
+    ReceivePrivateChatMessageNotificationPayload,
     RegisterRequestPayload,
     RegisterResponsePayload,
     SendPrivateChatMessageRequestPayload,
@@ -230,6 +231,7 @@ class ReceivePrivateChatMessageNotificationMessage(BaseMessageEnvelope):
     type: Literal[MessageType.RECEIVE_PRIVATE_CHAT_MESSAGE_NOTIFICATION] = (
         MessageType.RECEIVE_PRIVATE_CHAT_MESSAGE_NOTIFICATION
     )
+    payload: ReceivePrivateChatMessageNotificationPayload
 
 
 # --- Error Response Message ---
