@@ -294,3 +294,29 @@ class MessageContent(BaseModel):
                 )
 
         return self
+
+
+class PrivateChatMessage(BaseModel):
+    """
+    Represents a private chat message.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: Optional[int] = Field(
+        default=None, description="Primary Key, auto-incrementing in the database."
+    )
+    message_id: str = Field(
+        description="Unique message ID for the private chat message."
+    )
+    sender_user_id: UserId = Field(
+        description="User ID of the sender of the private chat message."
+    )
+    recipient_user_id: UserId = Field(
+        description="User ID of the recipient of the private chat message."
+    )
+    content: MessageContent = Field(description="Content of the private chat message.")
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(UTC),
+        description="Timestamp of the private chat message creation.",
+    )
