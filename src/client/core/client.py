@@ -14,6 +14,7 @@ from src.client.core.services.private_chat_services import PrivateChatService
 from src.client.state import ApplicationState
 from src.common.config import ClientConfig
 from src.common.logger import logger
+from src.common.models import UserId
 from src.utils.encrypt.signal import SignalProtocolManager
 from src.utils.protocol.enums import MessageType
 from src.utils.protocol.unions import AnyMessage
@@ -195,6 +196,14 @@ class ClientCore:
         """
 
         return self.auth_service.logout()
+
+    def send_private_chat_message(self, recipient_id: UserId, message: str) -> bool:
+        """
+        Send a private chat message to a recipient.
+        """
+        return self.private_chat_service.send_private_chat_message(
+            recipient_id, message
+        )
 
     def _execute_post_actions(self, message: AnyMessage) -> None:
         """Execute post-action strategies for a given message."""
