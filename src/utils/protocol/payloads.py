@@ -209,6 +209,7 @@ class PrivateChatMessageSentAckPayload(BaseModel):
     status_message: str
     server_message_id: str  # UUID as string
     client_message_id: Optional[str] = None  # UUID as string
+    message_timestamp: datetime
 
 
 class ReceivePrivateChatMessageNotificationPayload(BaseModel):
