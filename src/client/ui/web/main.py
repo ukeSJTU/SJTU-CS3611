@@ -156,9 +156,6 @@ def main() -> None:
         # conversation_interface()
         raise NotImplementedError("Conversation interface is not implemented yet")
 
-    print("--------------------------------")
-    print("Calling pg.run()")
-    print("--------------------------------")
     pg.run()
 
 
