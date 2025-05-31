@@ -1049,6 +1049,11 @@ class CryptoProvider:
         """
         Convert an Ed25519 public key to an X25519 public key using PyNaCl's libsodium functions.
         """
+
+        # Perform type validation
+        if not isinstance(ed25519_public_key, Ed25519PublicKey):
+            raise TypeError("ed25519_public_key must be an Ed25519PublicKey")
+
         # 获取Ed25519公钥的原始字节
         ed25519_bytes = ed25519_public_key.public_bytes(
             encoding=serialization.Encoding.Raw, format=serialization.PublicFormat.Raw
