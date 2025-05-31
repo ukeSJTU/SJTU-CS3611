@@ -277,10 +277,10 @@
 
 ---
 
-### 3.3.3. `RECEIVE_PRIVATE_CHAT_MESSAGE_RECALLED_NOTIFICATION` (Server -> Client, to Recipient)
+### 3.3.3. `RECEIVE_PRIVATE_CHAT_MESSAGE_RECALL_NOTIFICATION` (Server -> Client, to Recipient)
 
 -   **消息类型 ID**: `206`
--   **JSON `type` 字符串**: `"RECEIVE_PRIVATE_CHAT_MESSAGE_RECALLED_NOTIFICATION"`
+-   **JSON `type` 字符串**: `"RECEIVE_PRIVATE_CHAT_MESSAGE_RECALL_NOTIFICATION"`
 
 当一条消息被发送者撤回后，服务器向该消息的接收方发送此通知。
 
@@ -289,12 +289,12 @@
 ```json
 {
     "message_id": "ntf_recall_srv_uuid_004",
-    "type": "RECEIVE_PRIVATE_CHAT_MESSAGE_RECALLED_NOTIFICATION",
+    "type": "RECEIVE_PRIVATE_CHAT_MESSAGE_RECALL_NOTIFICATION",
     "timestamp": "2025-05-15T11:10:03Z",
     "token": null,
     "correlation_id": null,
     "payload": {
-        "server_message_id_recalled": "srv_msg_xyz789",
+        "server_message_id_to_recall": "srv_msg_xyz789",
         "recalled_by_user_id": "usr_sender123",
         "chat_partner_user_id": "usr_sender123",
         "recall_timestamp": "2025-05-15T11:10:00Z"
