@@ -12,6 +12,7 @@ from src.client.core.services.persence_services import PresenceService
 from src.client.state import ApplicationState
 from src.common.config import ClientConfig
 from src.common.logger import logger
+from src.utils.encrypt.signal import SignalProtocolManager
 from src.utils.protocol.enums import MessageType
 from src.utils.protocol.unions import AnyMessage
 
@@ -44,6 +45,10 @@ class ClientCore:
 
         # Set up message dispatcher callback
         self.connection_manager.set_client_core_dispatcher(self._dispatch_message)
+
+        # Initialize signal manager
+        # TODO: setup signal manager after successful login
+        self.signal_manager: Optional[SignalProtocolManager] = None
 
         # Initialize services
         self.auth_service = AuthService(self.connection_manager, self.app_state)

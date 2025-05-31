@@ -14,6 +14,7 @@ async def _create_user_table(db: aiosqlite.Connection) -> None:
             user_id TEXT UNIQUE NOT NULL,
             username TEXT UNIQUE NOT NULL,
             hashed_password TEXT NOT NULL,
+            b64_identity_public_key TEXT,
             created_at TIMESTAMP NOT NULL,
             last_login_at TIMESTAMP
         )
@@ -27,8 +28,41 @@ async def _create_user_sessions_table(db: aiosqlite.Connection) -> None:
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             token TEXT UNIQUE NOT NULL,
             user_id TEXT NOT NULL,
+            b64_ephemeral_public_key TEXT,
             created_at TIMESTAMP NOT NULL,
             expires_at TIMESTAMP NOT NULL,
+            FOREIGN KEY (user_id) REFERENCES users (user_id)
+        )
+    """)
+
+
+async def _create_signed_pre_keys_table(db: aiosqlite.Connection) -> None:
+    """Create signed_pre_keys table for storing user's signed pre-keys."""
+    await db.execute("""
+        CREATE TABLE IF NOT EXISTS signed_pre_keys (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id TEXT NOT NULL,
+            key_id INTEGER NOT NULL,
+            b64_public_key TEXT NOT NULL,
+            signature TEXT NOT NULL,
+            created_at TIMESTAMP NOT NULL,
+            UNIQUE(user_id, key_id),
+            FOREIGN KEY (user_id) REFERENCES users (user_id)
+        )
+    """)
+
+
+async def _create_one_time_pre_keys_table(db: aiosqlite.Connection) -> None:
+    """Create one_time_pre_keys table for storing user's one-time pre-keys."""
+    await db.execute("""
+        CREATE TABLE IF NOT EXISTS one_time_pre_keys (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id TEXT NOT NULL,
+            key_id INTEGER NOT NULL,
+            b64_public_key TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'ACTIVE',
+            created_at TIMESTAMP NOT NULL,
+            UNIQUE(user_id, key_id),
             FOREIGN KEY (user_id) REFERENCES users (user_id)
         )
     """)
@@ -40,7 +74,9 @@ async def initialize_database(db_path: str) -> None:
 
     This function creates all necessary tables for the chat system including:
     - Users table
-    - User sessions
+    - User sessions table
+    - Signed pre-keys table
+    - One-time pre-keys table
 
     Args:
         db_path: Path to the SQLite database file
@@ -61,6 +97,12 @@ async def initialize_database(db_path: str) -> None:
 
         logger.info("Creating user sessions table...")
         await _create_user_sessions_table(db)
+
+        logger.info("Creating signed pre-keys table...")
+        await _create_signed_pre_keys_table(db)
+
+        logger.info("Creating one-time pre-keys table...")
+        await _create_one_time_pre_keys_table(db)
 
         await db.commit()
         logger.info(f"Database initialized at {db_path}")
