@@ -1,5 +1,7 @@
 """Tests for session database access layer."""
 
+from typing import TYPE_CHECKING
+
 import aiosqlite
 import pytest
 
@@ -11,6 +13,9 @@ from src.server.database.session import (
     validate_session,
 )
 from src.server.database.user import create_user
+
+if TYPE_CHECKING:
+    pass
 
 
 class TestSessionDatabaseOperations:
