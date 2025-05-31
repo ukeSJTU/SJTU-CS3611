@@ -67,7 +67,7 @@ class User(BaseModel):
     hashed_password: str = Field(description="Hashed password for secure storage.")
     b64_identity_public_key: Optional[str] = Field(
         default=None,
-        description="User's Base64 encoded X25519 identity public key for E2EE.",
+        description="User's Base64 encoded Ed25519 identity public key for E2EE.",
     )
 
     created_at: datetime = Field(
@@ -135,7 +135,9 @@ class StoredSignedPreKey(BaseModel):
     key_id: SignedPreKeyId = Field(
         description="Client-generated ID for this signed pre-key (unique per user)."
     )
-    public_key: str = Field(description="Base64 encoded X25519 public key of the SPK.")
+    b64_public_key: str = Field(
+        description="Base64 encoded X25519 public key of the SPK."
+    )
     signature: str = Field(
         description="Base64 encoded signature of SPK_pub by user's IK_priv."
     )
