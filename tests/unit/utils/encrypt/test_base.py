@@ -31,6 +31,7 @@ def crypto() -> CryptoProvider:
     return CryptoProvider()
 
 
+@pytest.mark.unit
 class TestKeyGeneration:
     """Test cases for key generation methods."""
 
@@ -94,6 +95,7 @@ class TestKeyGeneration:
         assert len(set(public_key_bytes)) == len(public_key_bytes)
 
 
+@pytest.mark.unit
 class TestKeyExchange:
     """Test cases for Diffie-Hellman key exchange."""
 
@@ -130,6 +132,7 @@ class TestKeyExchange:
             crypto.dh_calculate(x25519_priv, ed25519_pub)
 
 
+@pytest.mark.unit
 class TestKeyDerivation:
     """Test cases for HKDF key derivation."""
 
@@ -184,6 +187,7 @@ class TestKeyDerivation:
             crypto.hkdf(b"salt", b"ikm", "info", 32)  # type: ignore
 
 
+@pytest.mark.unit
 class TestAESGCMEncryption:
     """Test cases for AES-GCM encryption and decryption."""
 
@@ -278,6 +282,7 @@ class TestAESGCMEncryption:
             crypto.decrypt_aes_gcm(key, b"cipher", "aad")  # type: ignore
 
 
+@pytest.mark.unit
 class TestDigitalSignatures:
     """Test cases for digital signature operations."""
 
@@ -368,6 +373,7 @@ class TestDigitalSignatures:
             crypto.verify_signature(public_key, b"message", "sig")  # type: ignore
 
 
+@pytest.mark.unit
 class TestKeySerialization:
     """Test cases for key serialization and deserialization."""
 
@@ -480,6 +486,7 @@ class TestKeySerialization:
             crypto.bytes_to_ed25519_private_key(invalid_bytes)
 
 
+@pytest.mark.unit
 class TestExistingKeyDeserialization:
     """Test cases for the existing deserialize_public_key method."""
 
@@ -524,6 +531,7 @@ class TestExistingKeyDeserialization:
             crypto.deserialize_public_key(invalid_bytes)
 
 
+@pytest.mark.unit
 class TestRandomBytesGeneration:
     """Test cases for random bytes generation."""
 
@@ -562,6 +570,7 @@ class TestRandomBytesGeneration:
             crypto.generate_random_bytes(32)
 
 
+@pytest.mark.unit
 class TestHashingFunctions:
     """Test cases for hashing functions."""
 
@@ -656,6 +665,7 @@ class TestHashingFunctions:
         assert sha512_hash == crypto.sha512(large_data)
 
 
+@pytest.mark.unit
 class TestEd25519ToX25519Conversion:
     """Test cases for Ed25519 to X25519 public key conversion."""
 
@@ -872,6 +882,7 @@ class TestEd25519ToX25519Conversion:
         assert x25519_bytes1 == x25519_bytes2
 
 
+@pytest.mark.integration
 class TestIntegrationScenarios:
     """Integration test scenarios combining multiple cryptographic operations."""
 
