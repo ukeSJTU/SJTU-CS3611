@@ -24,10 +24,13 @@ from .payloads import (
     LoginResponsePayload,
     LogoutRequestPayload,
     LogoutResponsePayload,
+    PrivateChatMessageRecallAckPayload,
     PrivateChatMessageSentAckPayload,
     QueryUserStatusRequestPayload,
     QueryUserStatusResponsePayload,
+    RecallPrivateChatMessageRequestPayload,
     ReceivePrivateChatMessageNotificationPayload,
+    ReceivePrivateChatMessageRecallNotificationPayload,
     RegisterRequestPayload,
     RegisterResponsePayload,
     SendPrivateChatMessageRequestPayload,
@@ -232,6 +235,33 @@ class ReceivePrivateChatMessageNotificationMessage(BaseMessageEnvelope):
         MessageType.RECEIVE_PRIVATE_CHAT_MESSAGE_NOTIFICATION
     )
     payload: ReceivePrivateChatMessageNotificationPayload
+
+
+class RecallPrivateChatMessageRequestMessage(BaseMessageEnvelope):
+    """Message envelope for recall private chat message requests."""
+
+    type: Literal[MessageType.RECALL_PRIVATE_CHAT_MESSAGE_REQUEST] = (
+        MessageType.RECALL_PRIVATE_CHAT_MESSAGE_REQUEST
+    )
+    payload: RecallPrivateChatMessageRequestPayload
+
+
+class PrivateChatMessageRecallAckMessage(BaseMessageEnvelope):
+    """Message envelope for private chat message recall acknowledgments."""
+
+    type: Literal[MessageType.PRIVATE_CHAT_MESSAGE_RECALLED_ACK] = (
+        MessageType.PRIVATE_CHAT_MESSAGE_RECALLED_ACK
+    )
+    payload: PrivateChatMessageRecallAckPayload
+
+
+class ReceivePrivateChatMessageRecallNotificationMessage(BaseMessageEnvelope):
+    """Message envelope for receive private chat message recall notifications."""
+
+    type: Literal[MessageType.RECEIVE_PRIVATE_CHAT_MESSAGE_RECALL_NOTIFICATION] = (
+        MessageType.RECEIVE_PRIVATE_CHAT_MESSAGE_RECALL_NOTIFICATION
+    )
+    payload: ReceivePrivateChatMessageRecallNotificationPayload
 
 
 # --- Error Response Message ---

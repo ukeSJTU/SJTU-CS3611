@@ -227,6 +227,44 @@ class ReceivePrivateChatMessageNotificationPayload(BaseModel):
     message_timestamp: datetime
 
 
+class RecallPrivateChatMessageRequestPayload(BaseModel):
+    """
+    Payload for recalling a private chat message.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    recipient_user_id: str
+    server_message_id_to_recall: str
+    client_recall_request_id: Optional[str] = None
+
+
+class PrivateChatMessageRecallAckPayload(BaseModel):
+    """
+    Payload for recalling a private chat message.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: bool
+    status_message: str
+    recalled_server_message_id: str
+    client_recall_request_id: str
+
+
+class ReceivePrivateChatMessageRecallNotificationPayload(BaseModel):
+    """
+    Payload for receiving a private chat message recall notification.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    server_message_id_to_recall: str
+    recalled_by_user_id: str
+    chat_partner_user_id: str
+    recall_timestamp: datetime
+
+
 # --- Error Response Payload ---
 
 
