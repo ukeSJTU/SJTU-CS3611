@@ -68,6 +68,30 @@ async def _create_one_time_pre_keys_table(db: aiosqlite.Connection) -> None:
     """)
 
 
+async def _create_private_chat_messages_table(db: aiosqlite.Connection) -> None:
+    """Create private_chat_messages table for storing private chat messages."""
+    await db.execute("""
+        CREATE TABLE IF NOT EXISTS private_chat_messages (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            message_id TEXT UNIQUE NOT NULL,
+            sender_user_id TEXT NOT NULL,
+            recipient_user_id TEXT NOT NULL,
+            content_type TEXT NOT NULL,
+            content_body TEXT NOT NULL,
+            sender_identity_public_key TEXT,
+            sender_ephemeral_public_key TEXT,
+            recipient_signed_pre_key_id INTEGER,
+            recipient_one_time_pre_key_id INTEGER,
+            ratchet_header_sender_ratchet_public_key TEXT,
+            ratchet_header_message_number_in_chain INTEGER,
+            ratchet_header_previous_message_number_in_chain INTEGER,
+            created_at TIMESTAMP NOT NULL,
+            FOREIGN KEY (sender_user_id) REFERENCES users (user_id),
+            FOREIGN KEY (recipient_user_id) REFERENCES users (user_id)
+        )
+    """)
+
+
 async def initialize_database(db_path: str) -> None:
     """
     Initialize the SQLite database with all required tables.
@@ -77,6 +101,7 @@ async def initialize_database(db_path: str) -> None:
     - User sessions table
     - Signed pre-keys table
     - One-time pre-keys table
+    - Private chat messages table
 
     Args:
         db_path: Path to the SQLite database file
@@ -103,6 +128,9 @@ async def initialize_database(db_path: str) -> None:
 
         logger.info("Creating one-time pre-keys table...")
         await _create_one_time_pre_keys_table(db)
+
+        logger.info("Creating private chat messages table...")
+        await _create_private_chat_messages_table(db)
 
         await db.commit()
         logger.info(f"Database initialized at {db_path}")
