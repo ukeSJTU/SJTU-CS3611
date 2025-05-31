@@ -3,15 +3,18 @@ from typing import Dict, List, Optional
 from src.client.core.connection import ConnectionManager
 from src.client.core.handlers.auth_handlers import AuthHandler
 from src.client.core.handlers.presence_handlers import PresenceHandler
+from src.client.core.handlers.private_chat_handlers import PrivateChatHandler
 from src.client.core.services.auth_services import (
     AuthService,
     RetrieveUserStatusPostActionStrategy,
 )
 from src.client.core.services.base_services import PostActionStrategy
 from src.client.core.services.persence_services import PresenceService
+from src.client.core.services.private_chat_services import PrivateChatService
 from src.client.state import ApplicationState
 from src.common.config import ClientConfig
 from src.common.logger import logger
+from src.common.models import UserId
 from src.utils.encrypt.signal import SignalProtocolManager
 from src.utils.protocol.enums import MessageType
 from src.utils.protocol.unions import AnyMessage
@@ -53,10 +56,14 @@ class ClientCore:
         # Initialize services
         self.auth_service = AuthService(self.connection_manager, self.app_state)
         self.presence_service = PresenceService(self.connection_manager, self.app_state)
+        self.private_chat_service = PrivateChatService(
+            self.connection_manager, self.app_state
+        )
 
         # Initialize handlers
         self.auth_handler = AuthHandler(self.app_state)
         self.presence_handler = PresenceHandler(self.app_state)
+        self.private_chat_handler = PrivateChatHandler(self.app_state)
 
         # Initialize post-action strategies
         self._post_action_strategies: Dict[MessageType, List[PostActionStrategy]] = {
@@ -114,6 +121,12 @@ class ClientCore:
                 self.presence_handler.handle_query_user_status_response(message)
             elif message.type == MessageType.USER_STATUS_UPDATE_NOTIFICATION:
                 self.presence_handler.handle_user_status_update_notification(message)
+
+            # Private chat responses
+            elif message.type == MessageType.PRIVATE_CHAT_MESSAGE_SENT_ACK:
+                self.private_chat_handler.handle_private_chat_message_sent_ack(message)
+            elif message.type == MessageType.RECEIVE_PRIVATE_CHAT_MESSAGE_NOTIFICATION:
+                self.private_chat_handler.handle_private_message_notification(message)
 
             # Error response
             elif message.type == MessageType.ERROR_RESPONSE:
@@ -183,6 +196,14 @@ class ClientCore:
         """
 
         return self.auth_service.logout()
+
+    def send_private_chat_message(self, recipient_id: UserId, message: str) -> bool:
+        """
+        Send a private chat message to a recipient.
+        """
+        return self.private_chat_service.send_private_chat_message(
+            recipient_id, message
+        )
 
     def _execute_post_actions(self, message: AnyMessage) -> None:
         """Execute post-action strategies for a given message."""

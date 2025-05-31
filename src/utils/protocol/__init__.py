@@ -40,10 +40,13 @@ from .messages import (
     LoginResponseMessage,
     LogoutRequestMessage,
     LogoutResponseMessage,
+    PrivateChatMessageSentAckMessage,
     QueryUserStatusRequestMessage,
     QueryUserStatusResponseMessage,
+    ReceivePrivateChatMessageNotificationMessage,
     RegisterRequestMessage,
     RegisterResponseMessage,
+    SendPrivateChatMessageRequestMessage,
     UserStatusUpdateNotificationMessage,
 )
 
@@ -56,10 +59,13 @@ from .payloads import (
     LoginResponsePayload,
     LogoutRequestPayload,
     LogoutResponsePayload,
+    PrivateChatMessageSentAckPayload,
     QueryUserStatusRequestPayload,
     QueryUserStatusResponsePayload,
+    ReceivePrivateChatMessageNotificationPayload,
     RegisterRequestPayload,
     RegisterResponsePayload,
+    SendPrivateChatMessageRequestPayload,
     UserStatusUpdateNotificationPayload,
 )
 
@@ -110,6 +116,13 @@ __all__ = [
     "UserStatusUpdateNotificationMessage",
     "QueryUserStatusRequestMessage",
     "QueryUserStatusResponseMessage",
+    # Private Chat
+    "SendPrivateChatMessageRequestPayload",
+    "PrivateChatMessageSentAckPayload",
+    "ReceivePrivateChatMessageNotificationPayload",
+    "SendPrivateChatMessageRequestMessage",
+    "PrivateChatMessageSentAckMessage",
+    "ReceivePrivateChatMessageNotificationMessage",
     # Error Handling
     "ErrorResponsePayload",
     "ErrorResponseMessage",

@@ -1,9 +1,9 @@
 import uuid
 from datetime import UTC, datetime
 from enum import Enum
-from typing import NewType, Optional
+from typing import Literal, NewType, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 # Type Aliases for IDs and Tokens
 UserId = NewType("UserId", str)
@@ -188,3 +188,135 @@ class StoredOneTimePreKey(BaseModel):
     def generate_key_id(cls) -> OneTimePreKeyId:
         """Generate a unique key ID."""
         return OneTimePreKeyId(uuid.uuid4().int)
+
+
+class RatchetHeader(BaseModel):
+    """
+    Header information for double ratchet encrypted messages.
+
+    Contains the necessary metadata for maintaining and advancing the ratchet state
+    in end-to-end encrypted communications.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    sender_ratchet_public_key: str
+    message_number_in_chain: int
+    previous_message_number_in_chain: int
+
+
+class MessageContent(BaseModel):
+    """
+    Represents the content of a message with different encryption types.
+
+    Supports three message types:
+    - plaintext: Unencrypted message
+    - prekey: Initial encrypted message using Signal protocol
+    - ratchet: Subsequent encrypted messages using double ratchet
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["plaintext", "prekey", "ratchet"]
+    body: str = Field(
+        ...,
+        description="The content of the message. If type is 'plaintext', this is the plaintext message. Otherwise, this is the base64 encoded encrypted message.",
+    )
+
+    # Fields specific to prekey messages
+    sender_identity_public_key: Optional[str] = None
+    sender_ephemeral_public_key: Optional[str] = None
+    recipient_signed_pre_key_id: Optional[int] = None
+    recipient_one_time_pre_key_id: Optional[int] = None
+
+    # Fields specific to ratchet messages
+    ratchet_header: Optional[RatchetHeader] = None
+
+    @model_validator(mode="after")
+    def validate_fields_by_type(self):
+        """
+        Validate that fields are present/absent based on message type.
+
+        Raises:
+            ValueError: If required fields are missing or unexpected fields are present
+                for the given message type.
+        """
+        if self.type == "plaintext":
+            # Plaintext messages shouldn't have any encryption-specific fields
+            if any(
+                [
+                    self.sender_identity_public_key is not None,
+                    self.sender_ephemeral_public_key is not None,
+                    self.recipient_signed_pre_key_id is not None,
+                    self.recipient_one_time_pre_key_id is not None,
+                    self.ratchet_header is not None,
+                ]
+            ):
+                raise ValueError(
+                    "Plaintext messages cannot contain prekey or ratchet specific fields"
+                )
+
+        elif self.type == "prekey":
+            # Prekey messages require specific fields
+            if self.sender_identity_public_key is None:
+                raise ValueError(
+                    "Prekey messages must include sender_identity_public_key"
+                )
+            if self.sender_ephemeral_public_key is None:
+                raise ValueError(
+                    "Prekey messages must include sender_ephemeral_public_key"
+                )
+            if self.recipient_signed_pre_key_id is None:
+                raise ValueError(
+                    "Prekey messages must include recipient_signed_pre_key_id"
+                )
+
+            # Prekey messages shouldn't have ratchet fields
+            if self.ratchet_header is not None:
+                raise ValueError("Prekey messages cannot contain ratchet_header")
+
+        elif self.type == "ratchet":
+            # Ratchet messages require ratchet header
+            if self.ratchet_header is None:
+                raise ValueError("Ratchet messages must include ratchet_header")
+
+            # Ratchet messages shouldn't have prekey fields
+            if any(
+                [
+                    self.sender_identity_public_key is not None,
+                    self.sender_ephemeral_public_key is not None,
+                    self.recipient_signed_pre_key_id is not None,
+                    self.recipient_one_time_pre_key_id is not None,
+                ]
+            ):
+                raise ValueError(
+                    "Ratchet messages cannot contain prekey specific fields"
+                )
+
+        return self
+
+
+class PrivateChatMessage(BaseModel):
+    """
+    Represents a private chat message.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: Optional[int] = Field(
+        default=None, description="Primary Key, auto-incrementing in the database."
+    )
+    message_id: str = Field(
+        description="Unique message ID for the private chat message."
+    )
+    sender_user_id: UserId = Field(
+        description="User ID of the sender of the private chat message."
+    )
+    recipient_user_id: UserId = Field(
+        description="User ID of the recipient of the private chat message."
+    )
+    content: MessageContent = Field(description="Content of the private chat message.")
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(UTC),
+        description="Timestamp of the private chat message creation.",
+    )

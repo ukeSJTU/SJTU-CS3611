@@ -22,6 +22,10 @@ from .presence_handlers import (
     handle_heartbeat_request,
     handle_query_user_status_request,
 )
+from .private_chat import (
+    handle_recall_private_chat_message_request,
+    handle_send_private_chat_message_request,
+)
 
 # Define a TypeVar for BaseModel subclasses with contravariance
 PayloadT = TypeVar("PayloadT", bound=BaseModel, contravariant=True)
@@ -47,6 +51,9 @@ MESSAGE_HANDLER_MAP: Dict[
     # Presence
     MessageType.HEARTBEAT_REQUEST: handle_heartbeat_request,
     MessageType.QUERY_USER_STATUS_REQUEST: handle_query_user_status_request,
+    # Private Chat
+    MessageType.SEND_PRIVATE_CHAT_MESSAGE_REQUEST: handle_send_private_chat_message_request,
+    MessageType.RECALL_PRIVATE_CHAT_MESSAGE_REQUEST: handle_recall_private_chat_message_request,
 }
 
 # Export all handlers and context for external use
