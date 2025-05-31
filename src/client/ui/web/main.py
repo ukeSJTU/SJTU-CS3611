@@ -6,10 +6,10 @@ import time
 import streamlit as st
 
 from src.client.args import get_config_overrides, parse_streamlit_arguments
-from src.client.ui.web.pages.login import login_page as login_page_func
-from src.client.ui.web.pages.registration import (
-    registration_page as registration_page_func,
-)
+from src.client.ui.web.pages.login import login_page
+from src.client.ui.web.pages.private_chat import private_chat_page
+from src.client.ui.web.pages.registration import registration_page
+from src.client.ui.web.pages.settings import settings_page
 from src.client.ui.web.services.state_manager import (
     check_authentication_state,
     setup_client_core,
@@ -127,11 +127,6 @@ def main() -> None:
     if st.session_state.has_initialized:
         check_authentication_state()
 
-    registration_page = st.Page(
-        registration_page_func, title="Register", icon=":material/app_registration:"
-    )
-    login_page = st.Page(login_page_func, title="Login", icon=":material/login:")
-
     # Main application logic
     if not st.session_state.authenticated:
         logger.critical("Not authenticated")
@@ -141,20 +136,46 @@ def main() -> None:
         if st.session_state.registration_mode:
             pg = st.navigation(
                 {
-                    "Register": [registration_page],
-                    "Login": [login_page],
+                    "Account": [
+                        st.Page(
+                            registration_page,
+                            title="Register",
+                            icon=":material/app_registration:",
+                        ),
+                        st.Page(login_page, title="Login", icon=":material/login:"),
+                    ],
+                    "Settings": [
+                        st.Page(
+                            settings_page, title="Settings", icon=":material/settings:"
+                        )
+                    ],
                 }
             )
         else:
             pg = st.navigation(
                 {
                     "Login": [login_page],
+                    "Settings": [
+                        st.Page(
+                            settings_page, title="Settings", icon=":material/settings:"
+                        )
+                    ],
                 }
             )
     else:
-        # User is authenticated - show the conversation interface
-        # conversation_interface()
-        raise NotImplementedError("Conversation interface is not implemented yet")
+        pg = st.navigation(
+            {
+                "Chatting": [
+                    st.Page(
+                        private_chat_page, title="Private Chat", icon=":material/chat:"
+                    ),
+                    # TODO: add group chat page here
+                ],
+                "Settings": [
+                    st.Page(settings_page, title="Settings", icon=":material/settings:")
+                ],
+            }
+        )
 
     pg.run()
 
