@@ -63,16 +63,6 @@ def login_page() -> None:
         ):
             return  # Polling logic is active or has just resolved and reran; stop rendering rest of page.
 
-    # Display configuration info
-    st.text_area(
-        "Server Configuration",
-        value=f"Host: {st.session_state.config.server_host}\n"
-        f"Port: {st.session_state.config.server_port}\n"
-        f"TLS: {st.session_state.config.tls.enabled}",
-        height=100,
-        disabled=True,
-    )
-
     # Connect to server if not connected
     if not client_core.is_connected:
         # This connect call itself might benefit from polling if it's slow/unreliable
