@@ -158,7 +158,7 @@ def check_message_updates() -> None:
         return
 
     # Get current conversation count
-    current_count = st.session_state.app_state.get_total_message_count()
+    current_count = len(st.session_state.app_state.get_conversations_list())
     last_count = st.session_state.get("last_message_count", 0)
 
     if current_count != last_count:

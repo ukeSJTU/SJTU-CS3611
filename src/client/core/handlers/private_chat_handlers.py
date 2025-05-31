@@ -55,8 +55,7 @@ class PrivateChatHandler:
             updated_message = self.app_state.confirm_sent_message(
                 client_message_id=payload.client_message_id,
                 server_message_id=payload.server_message_id,
-                message_timestamp=message.timestamp,  # Using ACK's timestamp
-                # TODO: should use server_message_id's creation time instead of ACK's timestamp
+                message_timestamp=payload.message_timestamp,
             )
 
             if updated_message:

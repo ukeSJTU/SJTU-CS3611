@@ -101,6 +101,7 @@ async def handle_send_private_chat_message_request(
                 status_message="Message sent successfully",
                 server_message_id=message.message_id,
                 client_message_id=payload.client_message_id,
+                message_timestamp=datetime.now(UTC),
             ),
         )
 
