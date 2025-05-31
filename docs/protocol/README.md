@@ -57,13 +57,15 @@ TODO: 在完成协议的功能实现后，添加版本历史
 
 详见: [docs/protocol/authentication.md](./authentication.md)
 
-### 5. 在线状态与心跳 (Presence & Heartbeat)
+### 3. 私聊聊天 (Private Chat)
 
-详见: [docs/protocols/presence.md](./presence.md)
+详见: [docs/protocol/private_chat.md](./private_chat.md)
 
-<!-- ### 3. 一对一聊天 (Private Chat with Signal E2EE)
+### 4. 在线状态与心跳 (Presence & Heartbeat)
 
-详见: [docs/protocols/private_chat.md](./protocols/private_chat.md)
+详见: [docs/protocol/presence.md](./presence.md)
+
+<!--
 
 ### 4. 群组聊天 (Group Chat with MLS E2EE)
 
