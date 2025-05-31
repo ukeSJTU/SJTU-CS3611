@@ -4,7 +4,7 @@ from enum import Enum, auto
 from typing import Any, Callable, Dict, List, Optional
 
 from src.common.logger import logger
-from src.common.models import UserId, UserStatusInfo
+from src.common.models import PrivateChatMessage, UserId, UserStatusInfo
 
 
 class NotificationType(Enum):
@@ -17,6 +17,13 @@ class NotificationType(Enum):
     # User status notifications
     USER_STATUS_CHANGED = auto()
     USER_STATUS_BATCH_UPDATE = auto()
+
+    # Private chat message notifications
+    MESSAGE_RECEIVED = auto()
+    MESSAGE_SENT = auto()
+    MESSAGE_DELETED = auto()
+    CONVERSATION_UPDATED = auto()
+    MESSAGES_BATCH_UPDATE = auto()
 
     # Error notifications
     ERROR_OCCURRED = auto()
@@ -58,6 +65,14 @@ class ApplicationState:
         # User status cache
         self._user_statuses: Dict[UserId, UserStatusInfo] = {}
 
+        # Private chat message storage
+        # Key: conversation_id (sorted user IDs), Value: list of messages
+        self._conversations: Dict[str, List[PrivateChatMessage]] = {}
+        # Key: message_id, Value: PrivateChatMessage for quick lookup
+        self._messages_by_id: Dict[str, PrivateChatMessage] = {}
+        # Key: user_id, Value: set of conversation_ids involving this user
+        self._user_conversations: Dict[UserId, set[str]] = {}
+
         # Notification system
         self._notification_callbacks: List[NotificationCallback] = []
 
@@ -67,18 +82,51 @@ class ApplicationState:
         """Return a string representation of the application state."""
         # TODO: consider a safer approach to print the application state in production
         # TODO: add more fields to the application state
+        conversation_count = len(self._conversations)
+        message_count = len(self._messages_by_id)
         return (
             f"ApplicationState("
             f"authenticated={self._authenticated}, "
             f"user_id={self._user_id if self._user_id else None}, "
             f"username={self._username if self._username else None}, "
-            f"auth_token={self._auth_token if self._auth_token else None}"
+            f"auth_token={self._auth_token if self._auth_token else None}, "
+            f"conversations={conversation_count}, "
+            f"messages={message_count}"
             f")"
         )
 
     def __repr__(self) -> str:
         """Return a string representation of the application state."""
         return self.__str__()
+
+    # Utility methods for private chat
+
+    def _get_conversation_id(self, user_id1: UserId, user_id2: UserId) -> str:
+        """
+        Generate a consistent conversation ID for two users.
+
+        Args:
+            user_id1: First user ID
+            user_id2: Second user ID
+
+        Returns:
+            Conversation ID string
+        """
+        # Sort user IDs to ensure consistent conversation ID regardless of order
+        sorted_ids = sorted([str(user_id1), str(user_id2)])
+        return f"conv_{sorted_ids[0]}_{sorted_ids[1]}"
+
+    def _add_user_to_conversation(self, user_id: UserId, conversation_id: str) -> None:
+        """
+        Add a user to a conversation mapping.
+
+        Args:
+            user_id: User ID to add
+            conversation_id: Conversation ID
+        """
+        if user_id not in self._user_conversations:
+            self._user_conversations[user_id] = set()
+        self._user_conversations[user_id].add(conversation_id)
 
     # Notification system methods
 
@@ -157,6 +205,10 @@ class ApplicationState:
                 self._user_id = None
                 self._username = None
                 self._auth_token = None
+                # Clear message data on logout
+                self._conversations.clear()
+                self._messages_by_id.clear()
+                self._user_conversations.clear()
 
         # Notify listeners of authentication state change
         auth_data = {
@@ -169,7 +221,7 @@ class ApplicationState:
         if authenticated:
             logger.info(f"User authenticated: {username} (ID: {user_id})")
         else:
-            logger.info("User logged out")
+            logger.info("User logged out, cleared all message data")
 
     def is_authenticated(self) -> bool:
         """
@@ -309,6 +361,257 @@ class ApplicationState:
         """
         with self._lock:
             return dict(self._user_statuses)
+
+    # Private chat message methods
+
+    def add_message(self, message: PrivateChatMessage, is_sent: bool = False) -> None:
+        """
+        Add a new private chat message to the state.
+
+        Args:
+            message: The PrivateChatMessage to add
+            is_sent: True if this is a message we sent, False if received
+        """
+        with self._lock:
+            # Get conversation ID
+            conversation_id = self._get_conversation_id(
+                message.sender_user_id, message.recipient_user_id
+            )
+
+            # Initialize conversation if it doesn't exist
+            if conversation_id not in self._conversations:
+                self._conversations[conversation_id] = []
+
+            # Add message to conversation (maintain chronological order)
+            self._conversations[conversation_id].append(message)
+            self._conversations[conversation_id].sort(key=lambda m: m.created_at)
+
+            # Add to quick lookup
+            self._messages_by_id[message.message_id] = message
+
+            # Update user conversation mappings
+            self._add_user_to_conversation(message.sender_user_id, conversation_id)
+            self._add_user_to_conversation(message.recipient_user_id, conversation_id)
+
+            # Notify listeners
+            notification_type = (
+                NotificationType.MESSAGE_SENT
+                if is_sent
+                else NotificationType.MESSAGE_RECEIVED
+            )
+            message_data = {
+                "message": message,
+                "conversation_id": conversation_id,
+                "is_sent": is_sent,
+            }
+            self._notify_listeners(notification_type, message_data)
+
+            # Also notify of conversation update
+            self._notify_listeners(
+                NotificationType.CONVERSATION_UPDATED,
+                {
+                    "conversation_id": conversation_id,
+                    "last_message": message,
+                },
+            )
+
+            logger.debug(
+                f"Added message {message.message_id} to conversation {conversation_id}"
+            )
+
+    def add_messages_batch(self, messages: List[PrivateChatMessage]) -> None:
+        """
+        Add multiple messages to the state efficiently.
+
+        Args:
+            messages: List of PrivateChatMessage objects to add
+        """
+        with self._lock:
+            updated_conversations = set()
+
+            for message in messages:
+                # Get conversation ID
+                conversation_id = self._get_conversation_id(
+                    message.sender_user_id, message.recipient_user_id
+                )
+
+                # Initialize conversation if it doesn't exist
+                if conversation_id not in self._conversations:
+                    self._conversations[conversation_id] = []
+
+                # Add message to conversation
+                self._conversations[conversation_id].append(message)
+                updated_conversations.add(conversation_id)
+
+                # Add to quick lookup
+                self._messages_by_id[message.message_id] = message
+
+                # Update user conversation mappings
+                self._add_user_to_conversation(message.sender_user_id, conversation_id)
+                self._add_user_to_conversation(
+                    message.recipient_user_id, conversation_id
+                )
+
+            # Sort all updated conversations by timestamp
+            for conversation_id in updated_conversations:
+                self._conversations[conversation_id].sort(key=lambda m: m.created_at)
+
+            # Notify listeners
+            self._notify_listeners(
+                NotificationType.MESSAGES_BATCH_UPDATE,
+                {
+                    "messages": messages,
+                    "updated_conversations": list(updated_conversations),
+                },
+            )
+
+            logger.debug(f"Added {len(messages)} messages in batch update")
+
+    def get_conversation_messages(
+        self, user_id1: UserId, user_id2: UserId
+    ) -> List[PrivateChatMessage]:
+        """
+        Get all messages in a conversation between two users.
+
+        Args:
+            user_id1: First user ID
+            user_id2: Second user ID
+
+        Returns:
+            List of PrivateChatMessage objects in chronological order
+        """
+        with self._lock:
+            conversation_id = self._get_conversation_id(user_id1, user_id2)
+            return list(self._conversations.get(conversation_id, []))
+
+    def get_message_by_id(self, message_id: str) -> Optional[PrivateChatMessage]:
+        """
+        Get a message by its ID.
+
+        Args:
+            message_id: The message ID to look up
+
+        Returns:
+            PrivateChatMessage if found, None otherwise
+        """
+        with self._lock:
+            return self._messages_by_id.get(message_id)
+
+    def delete_message(self, message_id: str) -> bool:
+        """
+        Delete a message from the state.
+
+        Args:
+            message_id: The message ID to delete
+
+        Returns:
+            True if message was found and deleted, False otherwise
+        """
+        with self._lock:
+            message = self._messages_by_id.get(message_id)
+            if not message:
+                return False
+
+            # Remove from quick lookup
+            del self._messages_by_id[message_id]
+
+            # Remove from conversation
+            conversation_id = self._get_conversation_id(
+                message.sender_user_id, message.recipient_user_id
+            )
+            if conversation_id in self._conversations:
+                self._conversations[conversation_id] = [
+                    m
+                    for m in self._conversations[conversation_id]
+                    if m.message_id != message_id
+                ]
+
+                # Remove conversation if empty
+                if not self._conversations[conversation_id]:
+                    del self._conversations[conversation_id]
+                    # Clean up user conversation mappings
+                    for user_id in [message.sender_user_id, message.recipient_user_id]:
+                        if user_id in self._user_conversations:
+                            self._user_conversations[user_id].discard(conversation_id)
+
+            # Notify listeners
+            self._notify_listeners(
+                NotificationType.MESSAGE_DELETED,
+                {
+                    "message_id": message_id,
+                    "conversation_id": conversation_id,
+                },
+            )
+
+            logger.debug(f"Deleted message {message_id}")
+            return True
+
+    def get_conversations_for_user(self, user_id: UserId) -> List[Dict[str, Any]]:
+        """
+        Get all conversations involving a user.
+
+        Args:
+            user_id: The user ID to get conversations for
+
+        Returns:
+            List of conversation info dictionaries
+        """
+        with self._lock:
+            conversations = []
+            conversation_ids = self._user_conversations.get(user_id, set())
+
+            for conversation_id in conversation_ids:
+                messages = self._conversations.get(conversation_id, [])
+                if messages:
+                    # Get the other user in the conversation
+                    last_message = messages[-1]
+                    other_user_id = (
+                        last_message.recipient_user_id
+                        if last_message.sender_user_id == user_id
+                        else last_message.sender_user_id
+                    )
+
+                    conversations.append(
+                        {
+                            "conversation_id": conversation_id,
+                            "other_user_id": other_user_id,
+                            "last_message": last_message,
+                            "message_count": len(messages),
+                            "last_message_time": last_message.created_at,
+                        }
+                    )
+
+            # Sort by last message time, most recent first
+            conversations.sort(key=lambda c: c["last_message_time"], reverse=True)
+            return conversations
+
+    def get_conversation_count(self) -> int:
+        """
+        Get the total number of active conversations.
+
+        Returns:
+            Number of active conversations
+        """
+        with self._lock:
+            return len(self._conversations)
+
+    def get_total_message_count(self) -> int:
+        """
+        Get the total number of messages stored.
+
+        Returns:
+            Total number of messages
+        """
+        with self._lock:
+            return len(self._messages_by_id)
+
+    def clear_all_messages(self) -> None:
+        """Clear all messages and conversations from the state."""
+        with self._lock:
+            self._conversations.clear()
+            self._messages_by_id.clear()
+            self._user_conversations.clear()
+            logger.debug("Cleared all messages and conversations")
 
     # Error handling methods
 
