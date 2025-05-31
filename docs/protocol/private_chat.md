@@ -13,17 +13,17 @@
 
 ## 3.1. 发送私聊消息 (Send Private Message)
 
-### `SEND_PRIVATE_MESSAGE_REQUEST` (Client -> Server)
+### `SEND_PRIVATE_CHAT_MESSAGE_REQUEST` (Client -> Server)
 
 -   **消息类型 ID**: `201`
--   **JSON `type` 字符串**: `"SEND_PRIVATE_MESSAGE_REQUEST"`
+-   **JSON `type` 字符串**: `"SEND_PRIVATE_CHAT_MESSAGE_REQUEST"`
 
 **JSON 示例 (E2EE - PreKey 消息):**
 
 ```json
 {
     "message_id": "c7e0f3h2-gcd1-4d97-86f6-f0g3e9c1i2f3",
-    "type": "SEND_PRIVATE_MESSAGE_REQUEST",
+    "type": "SEND_PRIVATE_CHAT_MESSAGE_REQUEST",
     "timestamp": "2025-05-15T11:05:00Z",
     "token": "current_user_session_token",
     "correlation_id": null,
@@ -47,7 +47,7 @@
 ```json
 {
     "message_id": "p9a8b7c6-d5e4-f3g2-h1i0-j9k8l7m6n5o4",
-    "type": "SEND_PRIVATE_MESSAGE_REQUEST",
+    "type": "SEND_PRIVATE_CHAT_MESSAGE_REQUEST",
     "timestamp": "2025-05-15T11:07:00Z",
     "token": "current_user_session_token",
     "correlation_id": null,
@@ -71,10 +71,10 @@
 
 ---
 
-### `MESSAGE_SENT_ACK` (Server -> Client, to Sender)
+### `PRIVATE_CHAT_MESSAGE_SENT_ACK` (Server -> Client, to Sender)
 
 -   **消息类型 ID**: `202` (通用于私聊和群聊消息发送确认)
--   **JSON `type` 字符串**: `"MESSAGE_SENT_ACK"`
+-   **JSON `type` 字符串**: `"PRIVATE_CHAT_MESSAGE_SENT_ACK"`
 
 此消息结构保持不变，因为它只确认服务器已处理消息，不关心内容是明文还是密文。
 
@@ -83,7 +83,7 @@
 ```json
 {
     "message_id": "sb1i9h8g-f6e5-5d13-9879-ihgfedb09876",
-    "type": "MESSAGE_SENT_ACK",
+    "type": "PRIVATE_CHAT_MESSAGE_SENT_ACK",
     "timestamp": "2025-05-15T11:05:01Z",
     "token": null,
     "correlation_id": "c7e0f3h2-gcd1-4d97-86f6-f0g3e9c1i2f3",
@@ -106,19 +106,19 @@
 
 ## 3.2. 接收私聊消息 (Receive Private Message)
 
-### `RECEIVE_PRIVATE_MESSAGE_NOTIFICATION` (Server -> Client, to Recipient)
+### `RECEIVE_PRIVATE_CHAT_MESSAGE_NOTIFICATION` (Server -> Client, to Recipient)
 
 -   **消息类型 ID**: `203`
--   **JSON `type` 字符串**: `"RECEIVE_PRIVATE_MESSAGE_NOTIFICATION"`
+-   **JSON `type` 字符串**: `"RECEIVE_PRIVATE_CHAT_MESSAGE_NOTIFICATION"`
 
-服务器将 `SEND_PRIVATE_MESSAGE_REQUEST` 中的 `content` 对象原样转发给接收方。
+服务器将 `SEND_PRIVATE_CHAT_MESSAGE_REQUEST` 中的 `content` 对象原样转发给接收方。
 
 **JSON 示例 (E2EE - PreKey 消息):**
 
 ```json
 {
     "message_id": "sc2j0i9h-g7f6-6e14-9870-jihgfedb0987",
-    "type": "RECEIVE_PRIVATE_MESSAGE_NOTIFICATION",
+    "type": "RECEIVE_PRIVATE_CHAT_MESSAGE_NOTIFICATION",
     "timestamp": "2025-05-15T11:05:02Z",
     "token": null,
     "correlation_id": null,
@@ -144,7 +144,7 @@
 ```json
 {
     "message_id": "rd3k1j0i-h8g7-7f15-9871-kjihgfedcba0",
-    "type": "RECEIVE_PRIVATE_MESSAGE_NOTIFICATION",
+    "type": "RECEIVE_PRIVATE_CHAT_MESSAGE_NOTIFICATION",
     "timestamp": "2025-05-15T11:07:02Z",
     "token": null,
     "correlation_id": null,
@@ -219,10 +219,10 @@ TODO：下面的内容后续移动到更加合适的文件里面
         -   包含 `sender_ephemeral_public_key` (Alice 的 EK_A_pub Base64)。
         -   包含 `recipient_signed_pre_key_id` (Bob 被使用的 SPK_B 的 ID)。
         -   如果使用了 Bob 的 OPK，则包含 `recipient_one_time_pre_key_id` (Bob 被使用的 OPK_B 的 ID)。
-    -   Alice 发送 `SEND_PRIVATE_MESSAGE_REQUEST`，其 `payload.content` 为上述构建的 `MessageContent` 对象。
+    -   Alice 发送 `SEND_PRIVATE_CHAT_MESSAGE_REQUEST`，其 `payload.content` 为上述构建的 `MessageContent` 对象。
 
 2.  **Bob 接收 Alice 的 PreKey 消息**:
-    -   Bob 通过 `RECEIVE_PRIVATE_MESSAGE_NOTIFICATION` 收到消息，其中 `payload.content` 包含 Alice 发来的 `MessageContent` (`type="prekey"`)。
+    -   Bob 通过 `RECEIVE_PRIVATE_CHAT_MESSAGE_NOTIFICATION` 收到消息，其中 `payload.content` 包含 Alice 发来的 `MessageContent` (`type="prekey"`)。
     -   Bob 使用自己的私钥 (IK_B_priv, SPK_B_priv, 以及被使用的 OPK_B_priv) 和 Alice 消息中提供的公钥信息 (`sender_identity_public_key`, `sender_ephemeral_public_key`)，同样通过 X3DH 过程重新计算出相同的共享对称密钥 SK。
     -   Bob 使用 SK 解密 `content.body`，并初始化双棘轮会话状态。
 
@@ -238,7 +238,7 @@ TODO：下面的内容后续移动到更加合适的文件里面
 
 ### 服务器处理规则
 
--   **透明转发 `content`**: 服务器不修改 `MessageContent` 对象内的任何字段。它将 `SEND_PRIVATE_MESSAGE_REQUEST` 中的 `payload.content` 对象原封不动地放入 `RECEIVE_PRIVATE_MESSAGE_NOTIFICATION` 的 `payload.content` 中转发给接收方。
+-   **透明转发 `content`**: 服务器不修改 `MessageContent` 对象内的任何字段。它将 `SEND_PRIVATE_CHAT_MESSAGE_REQUEST` 中的 `payload.content` 对象原封不动地放入 `RECEIVE_PRIVATE_CHAT_MESSAGE_NOTIFICATION` 的 `payload.content` 中转发给接收方。
 -   **不关心内容类型**: 服务器的转发逻辑不依赖于 `MessageContent.type` 的具体值。
 
 ### 安全特性（E2EE 模式下）
