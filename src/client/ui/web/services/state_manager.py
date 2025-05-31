@@ -1,14 +1,12 @@
 """State management service for Streamlit UI."""
 
-from typing import TYPE_CHECKING, Any, Optional
+from typing import Any, Optional
 
 import streamlit as st
 
+from src.client.core.client import ClientCore
 from src.client.state import NotificationType
 from src.common.logger import logger
-
-if TYPE_CHECKING:
-    from src.client.core.client import ClientCore
 
 
 def setup_client_core() -> "ClientCore":
