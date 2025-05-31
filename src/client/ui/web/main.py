@@ -1,7 +1,6 @@
 import os
 import subprocess
 import sys
-from typing import TYPE_CHECKING
 
 import streamlit as st
 
@@ -19,9 +18,6 @@ from src.client.ui.web.utils.session import (
 )
 from src.common.config import ClientConfig, load_client_config
 from src.common.logger import logger, setup_logging
-
-if TYPE_CHECKING:
-    pass
 
 
 def run_streamlit_ui(
@@ -105,7 +101,7 @@ def main() -> None:
     st.set_page_config(
         page_title="Chat Client",
         page_icon="💬",
-        layout="wide",
+        layout="centered",
         initial_sidebar_state="collapsed",
     )
 
