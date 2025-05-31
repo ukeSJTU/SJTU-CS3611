@@ -18,10 +18,13 @@ from .messages import (
     LoginResponseMessage,
     LogoutRequestMessage,
     LogoutResponseMessage,
+    PrivateChatMessageSentAckMessage,
     QueryUserStatusRequestMessage,
     QueryUserStatusResponseMessage,
+    ReceivePrivateChatMessageNotificationMessage,
     RegisterRequestMessage,
     RegisterResponseMessage,
+    SendPrivateChatMessageRequestMessage,
     UserStatusUpdateNotificationMessage,
 )
 
@@ -41,6 +44,9 @@ AnyMessage = Union[
     UserStatusUpdateNotificationMessage,
     QueryUserStatusRequestMessage,
     QueryUserStatusResponseMessage,
+    SendPrivateChatMessageRequestMessage,
+    PrivateChatMessageSentAckMessage,
+    ReceivePrivateChatMessageNotificationMessage,
 ]
 
 
