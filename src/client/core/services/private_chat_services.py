@@ -1,9 +1,11 @@
+import uuid
+from datetime import UTC, datetime
 from typing import Optional
 
 from src.client.core.connection import ConnectionManager
 from src.client.state import ApplicationState
 from src.common.logger import logger
-from src.common.models import MessageContent, UserId
+from src.common.models import MessageContent, PrivateChatMessage, UserId
 from src.utils.encrypt.signal import SignalProtocolManager
 from src.utils.protocol.enums import MessageType
 from src.utils.protocol.messages import SendPrivateChatMessageRequestMessage
@@ -53,19 +55,45 @@ class PrivateChatService(BaseService):
             )
             return False
 
+        auth_info = self._app_state.get_auth_info()
+        sender_user_id_str = auth_info.get("user_id")
+        if not sender_user_id_str:
+            logger.error(
+                "PrivateChatService: Cannot send message, user not authenticated or user_id is missing."
+            )
+            return False
+
+        sender_user_id = UserId(sender_user_id_str)
+
         try:
+            client_message_id = str(uuid.uuid4())
+            message_timestamp = datetime.now(UTC)
+
+            message_content = MessageContent(
+                type="plaintext",
+                body=message,
+                # TODO: since this is plaintext for now, there is no need to set the other fields
+            )
             payload = SendPrivateChatMessageRequestPayload(
                 recipient_user_id=recipient_id,
-                content=MessageContent(
-                    type="plaintext",
-                    body=message,
-                    # TODO: since this is plaintext for now, there is no need to set the other fields
-                ),
+                content=message_content,
+                client_message_id=client_message_id,
             )
 
             envelope = SendPrivateChatMessageRequestMessage(
                 type=MessageType.SEND_PRIVATE_CHAT_MESSAGE_REQUEST,
                 payload=payload,
+            )
+
+            self._app_state.add_message(
+                PrivateChatMessage(
+                    message_id=client_message_id,
+                    sender_user_id=sender_user_id,
+                    recipient_user_id=recipient_id,
+                    content=message_content,
+                    created_at=message_timestamp,
+                ),
+                is_sent=True,
             )
 
             success = self._connection_manager.send_message(envelope)
