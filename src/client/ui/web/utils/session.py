@@ -10,6 +10,14 @@ from src.common.config import load_client_config
 
 def initialize_session_state() -> None:
     """Initialize session state variables."""
+
+    if "has_initialized" not in st.session_state:
+        st.session_state.has_initialized = False
+
+    # TODO: 我感觉这里有问题，设计的src/client/state.py就是用来管理客户端各种状态数据，让UI层面访问。
+    # 但是下面这里利用了streamlit的session_state机制又添加了很多字段
+    # 我认为存在冗余的可能性。更正确的应该是只利用session_state存储streamlit专属的一些字段
+    # 比如说polling操作相关的部分，比如operation_pending, operation_start_time, operation_message
     if "messages" not in st.session_state:
         st.session_state.messages = []
     if "username" not in st.session_state:
@@ -53,6 +61,9 @@ def initialize_session_state() -> None:
         st.session_state.last_auto_refresh = 0
     if "view_mode" not in st.session_state:
         st.session_state.view_mode = "conversations"  # "conversations" or "chat"
+
+    # After all the initialization, set has_initialized to True
+    st.session_state.has_initialized = True
 
 
 def clear_auth_session_state() -> None:
