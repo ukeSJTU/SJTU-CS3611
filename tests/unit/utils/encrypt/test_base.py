@@ -656,6 +656,222 @@ class TestHashingFunctions:
         assert sha512_hash == crypto.sha512(large_data)
 
 
+class TestEd25519ToX25519Conversion:
+    """Test cases for Ed25519 to X25519 public key conversion."""
+
+    def test_ed25519_to_x25519_basic_conversion(self, crypto: CryptoProvider) -> None:
+        """Test basic Ed25519 to X25519 public key conversion."""
+        # Generate Ed25519 key pair
+        _, ed25519_pub = crypto._generate_ed25519_key_pair()
+
+        # Convert to X25519 public key
+        x25519_pub = crypto.ed25519_to_x25519_pubkey(ed25519_pub)
+
+        # Verify the result is an X25519 public key
+        assert isinstance(x25519_pub, x25519.X25519PublicKey)
+
+        # Verify the key can be serialized (32 bytes)
+        key_bytes = crypto.public_key_to_bytes(x25519_pub)
+        assert len(key_bytes) == 32
+
+    def test_ed25519_to_x25519_deterministic(self, crypto: CryptoProvider) -> None:
+        """Test that conversion is deterministic."""
+        # Generate Ed25519 key pair
+        _, ed25519_pub = crypto._generate_ed25519_key_pair()
+
+        # Convert multiple times
+        x25519_pub1 = crypto.ed25519_to_x25519_pubkey(ed25519_pub)
+        x25519_pub2 = crypto.ed25519_to_x25519_pubkey(ed25519_pub)
+
+        # Results should be identical
+        key_bytes1 = crypto.public_key_to_bytes(x25519_pub1)
+        key_bytes2 = crypto.public_key_to_bytes(x25519_pub2)
+        assert key_bytes1 == key_bytes2
+
+    def test_ed25519_to_x25519_different_inputs(self, crypto: CryptoProvider) -> None:
+        """Test that different Ed25519 keys produce different X25519 keys."""
+        # Generate multiple Ed25519 key pairs
+        _, ed25519_pub1 = crypto._generate_ed25519_key_pair()
+        _, ed25519_pub2 = crypto._generate_ed25519_key_pair()
+
+        # Convert to X25519
+        x25519_pub1 = crypto.ed25519_to_x25519_pubkey(ed25519_pub1)
+        x25519_pub2 = crypto.ed25519_to_x25519_pubkey(ed25519_pub2)
+
+        # Results should be different
+        key_bytes1 = crypto.public_key_to_bytes(x25519_pub1)
+        key_bytes2 = crypto.public_key_to_bytes(x25519_pub2)
+        assert key_bytes1 != key_bytes2
+
+    def test_ed25519_to_x25519_type_validation(self, crypto: CryptoProvider) -> None:
+        """Test input type validation for Ed25519 to X25519 conversion."""
+        # Test with wrong key type
+        _, x25519_pub = crypto._generate_x25519_key_pair()
+
+        with pytest.raises(RuntimeError):
+            # This should fail because X25519 keys don't have the same interface
+            crypto.ed25519_to_x25519_pubkey(x25519_pub)  # type: ignore
+
+        # Test with non-key object
+        with pytest.raises(AttributeError):
+            crypto.ed25519_to_x25519_pubkey("not_a_key")  # type: ignore
+
+    def test_ed25519_to_x25519_key_exchange_functionality(
+        self, crypto: CryptoProvider
+    ) -> None:
+        """Test that converted X25519 key can be used for key exchange."""
+        # Generate Ed25519 key pair
+        _, ed25519_pub = crypto._generate_ed25519_key_pair()
+
+        # Convert to X25519
+        converted_x25519_pub = crypto.ed25519_to_x25519_pubkey(ed25519_pub)
+
+        # Generate a regular X25519 key pair for testing
+        x25519_priv, _ = crypto._generate_x25519_key_pair()
+
+        # Perform key exchange using converted key
+        shared_secret = crypto.dh_calculate(x25519_priv, converted_x25519_pub)
+
+        # Verify shared secret is valid (32 bytes)
+        assert len(shared_secret) == 32
+        assert isinstance(shared_secret, bytes)
+
+    def test_ed25519_to_x25519_serialization_roundtrip(
+        self, crypto: CryptoProvider
+    ) -> None:
+        """Test that converted X25519 key can be serialized and deserialized."""
+        # Generate Ed25519 key pair
+        _, ed25519_pub = crypto._generate_ed25519_key_pair()
+
+        # Convert to X25519
+        x25519_pub = crypto.ed25519_to_x25519_pubkey(ed25519_pub)
+
+        # Serialize the converted key
+        key_bytes = crypto.public_key_to_bytes(x25519_pub)
+
+        # Deserialize back to X25519 key
+        restored_key = crypto.bytes_to_x25519_public_key(key_bytes)
+
+        # Verify they're equivalent
+        original_bytes = crypto.public_key_to_bytes(x25519_pub)
+        restored_bytes = crypto.public_key_to_bytes(restored_key)
+        assert original_bytes == restored_bytes
+
+    def test_ed25519_to_x25519_with_deserialization(
+        self, crypto: CryptoProvider
+    ) -> None:
+        """Test conversion with Ed25519 key from deserialization."""
+        # Generate and serialize Ed25519 key
+        _, original_ed25519_pub = crypto._generate_ed25519_key_pair()
+        ed25519_bytes = crypto.public_key_to_bytes(original_ed25519_pub)
+
+        # Deserialize Ed25519 key
+        restored_ed25519_pub = crypto.bytes_to_ed25519_public_key(ed25519_bytes)
+
+        # Convert both original and restored keys
+        x25519_from_original = crypto.ed25519_to_x25519_pubkey(original_ed25519_pub)
+        x25519_from_restored = crypto.ed25519_to_x25519_pubkey(restored_ed25519_pub)
+
+        # Results should be identical
+        original_x25519_bytes = crypto.public_key_to_bytes(x25519_from_original)
+        restored_x25519_bytes = crypto.public_key_to_bytes(x25519_from_restored)
+        assert original_x25519_bytes == restored_x25519_bytes
+
+    def test_ed25519_to_x25519_multiple_conversions_uniqueness(
+        self, crypto: CryptoProvider
+    ) -> None:
+        """Test that multiple different Ed25519 keys produce unique X25519 keys."""
+        # Generate multiple Ed25519 keys and convert them
+        x25519_keys = []
+        for _ in range(10):
+            _, ed25519_pub = crypto._generate_ed25519_key_pair()
+            x25519_pub = crypto.ed25519_to_x25519_pubkey(ed25519_pub)
+            x25519_bytes = crypto.public_key_to_bytes(x25519_pub)
+            x25519_keys.append(x25519_bytes)
+
+        # All converted keys should be unique
+        assert len(set(x25519_keys)) == len(x25519_keys)
+
+    def test_ed25519_to_x25519_integration_with_key_exchange(
+        self, crypto: CryptoProvider
+    ) -> None:
+        """Test integration scenario: Ed25519 identity key converted for key exchange."""
+        # Scenario: Alice has Ed25519 identity key, Bob wants to do key exchange
+
+        # Alice generates Ed25519 identity key pair
+        _, alice_ed25519_pub = crypto._generate_ed25519_key_pair()
+
+        # Alice converts her Ed25519 public key to X25519 for key exchange
+        alice_x25519_pub = crypto.ed25519_to_x25519_pubkey(alice_ed25519_pub)
+
+        # Bob generates X25519 key pair for ephemeral key exchange
+        bob_x25519_priv, _ = crypto._generate_x25519_key_pair()
+
+        # Bob performs key exchange with Alice's converted key
+        shared_secret = crypto.dh_calculate(bob_x25519_priv, alice_x25519_pub)
+
+        # Verify the shared secret is valid
+        assert len(shared_secret) == 32
+        assert isinstance(shared_secret, bytes)
+
+        # Use shared secret for key derivation
+        salt = crypto.generate_random_bytes(16)
+        derived_key = crypto.hkdf(salt, shared_secret, b"test_protocol", 32)
+
+        # Use derived key for encryption
+        plaintext = b"Test message"
+        ciphertext = crypto.encrypt_aes_gcm(derived_key, plaintext, b"")
+        decrypted = crypto.decrypt_aes_gcm(derived_key, ciphertext, b"")
+
+        assert decrypted == plaintext
+
+    def test_ed25519_to_x25519_with_signature_verification(
+        self, crypto: CryptoProvider
+    ) -> None:
+        """Test that original Ed25519 key can still be used for signatures after conversion."""
+        # Generate Ed25519 key pair
+        ed25519_priv, ed25519_pub = crypto._generate_ed25519_key_pair()
+
+        # Convert public key to X25519
+        x25519_pub = crypto.ed25519_to_x25519_pubkey(ed25519_pub)
+
+        # Original Ed25519 key should still work for signatures
+        message = b"Test message for signature"
+        signature = crypto.sign(ed25519_priv, message)
+        is_valid = crypto.verify_signature(ed25519_pub, message, signature)
+
+        assert is_valid
+
+        # Converted X25519 key should work for key exchange
+        other_x25519_priv, _ = crypto._generate_x25519_key_pair()
+        shared_secret = crypto.dh_calculate(other_x25519_priv, x25519_pub)
+
+        assert len(shared_secret) == 32
+
+    def test_ed25519_to_x25519_consistency_across_instances(
+        self, crypto: CryptoProvider
+    ) -> None:
+        """Test that conversion is consistent across different CryptoProvider instances."""
+        # Generate Ed25519 key pair
+        _, ed25519_pub = crypto._generate_ed25519_key_pair()
+        ed25519_bytes = crypto.public_key_to_bytes(ed25519_pub)
+
+        # Convert with first instance
+        x25519_pub1 = crypto.ed25519_to_x25519_pubkey(ed25519_pub)
+        x25519_bytes1 = crypto.public_key_to_bytes(x25519_pub1)
+
+        # Create new CryptoProvider instance
+        crypto2 = CryptoProvider()
+
+        # Restore Ed25519 key and convert with second instance
+        ed25519_pub_restored = crypto2.bytes_to_ed25519_public_key(ed25519_bytes)
+        x25519_pub2 = crypto2.ed25519_to_x25519_pubkey(ed25519_pub_restored)
+        x25519_bytes2 = crypto2.public_key_to_bytes(x25519_pub2)
+
+        # Results should be identical
+        assert x25519_bytes1 == x25519_bytes2
+
+
 class TestIntegrationScenarios:
     """Integration test scenarios combining multiple cryptographic operations."""
 
