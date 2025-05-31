@@ -7,7 +7,7 @@ from src.common.models import UserId, UserStatus, UserStatusInfo
 
 
 def render_user_status_indicator(status: UserStatus) -> str:
-    """渲染用户状态指示器"""
+    """Render user status indicator."""
     status_colors = {
         UserStatus.ONLINE: "🟢",
         UserStatus.OFFLINE: "⚫",
@@ -22,23 +22,23 @@ def render_user_status_indicator(status: UserStatus) -> str:
 
 
 def format_last_seen(last_seen: Optional[datetime]) -> str:
-    """格式化最后在线时间"""
+    """Format last seen time."""
     if not last_seen:
-        return "从未在线"
+        return "Never online"
 
     now = datetime.now()
     diff = now - last_seen
 
     if diff.days > 0:
-        return f"{diff.days}天前"
+        return f"{diff.days} days ago"
     elif diff.seconds > 3600:
         hours = diff.seconds // 3600
-        return f"{hours}小时前"
+        return f"{hours} hours ago"
     elif diff.seconds > 60:
         minutes = diff.seconds // 60
-        return f"{minutes}分钟前"
+        return f"{minutes} minutes ago"
     else:
-        return "刚刚"
+        return "Just now"
 
 
 def user_list_component(
@@ -47,25 +47,25 @@ def user_list_component(
     selected_user_id: Optional[UserId] = None,
 ) -> Optional[UserId]:
     """
-    用户列表组件
+    User list component.
 
     Args:
-        user_statuses: 用户状态字典
-        on_user_select: 用户选择回调函数
-        selected_user_id: 当前选中的用户ID
+        user_statuses: Dictionary of user statuses
+        on_user_select: User selection callback function
+        selected_user_id: Currently selected user ID
 
     Returns:
-        选中的用户ID
+        Selected user ID
     """
     if not user_statuses:
-        st.info("暂无在线用户")
+        st.info("No users online")
         return None
 
-    # 按状态和用户名排序
+    # Sort by status and username
     sorted_users = sorted(
         user_statuses.values(),
         key=lambda u: (
-            0 if u.status == UserStatus.ONLINE else 1,  # 在线用户优先
+            0 if u.status == UserStatus.ONLINE else 1,  # Online users first
             u.username.lower(),
         ),
     )
@@ -75,20 +75,25 @@ def user_list_component(
     for user_info in sorted_users:
         status_indicator = render_user_status_indicator(user_info.status)
 
-        # 创建用户项的容器
-        with st.container():
-            col1, col2 = st.columns([1, 4])
+        # Create user item container
+        with st.container(border=True):
+            col1, col2 = st.columns([1, 4], vertical_alignment="center")
 
             with col1:
+                # TODO: need better status indicator
                 st.write(status_indicator)
+                st.badge(
+                    "ON" if user_info.status == UserStatus.ONLINE else "OFF",
+                    color="green" if user_info.status == UserStatus.ONLINE else "red",
+                )
 
             with col2:
-                # 用户名和状态
+                # Username and status
                 user_display = f"**{user_info.username}**"
                 if user_info.status != UserStatus.ONLINE:
                     user_display += f" ({user_info.status.value})"
 
-                # 创建可点击的按钮
+                # Create clickable button
                 is_selected = selected_user_id == user_info.user_id
                 button_type = "primary" if is_selected else "secondary"
 
@@ -102,39 +107,39 @@ def user_list_component(
                     if on_user_select:
                         on_user_select(user_info.user_id)
 
-                # 显示最后在线时间（仅对离线用户）
+                # Display last seen time (only for offline users)
                 if user_info.status == UserStatus.OFFLINE and user_info.last_seen:
-                    st.caption(f"最后在线: {format_last_seen(user_info.last_seen)}")
+                    st.caption(f"Last seen: {format_last_seen(user_info.last_seen)}")
 
     return selected_user
 
 
 def user_detail_component(user_info: UserStatusInfo) -> None:
     """
-    用户详情组件
+    User detail component.
 
     Args:
-        user_info: 用户状态信息
+        user_info: User status information
     """
     st.subheader(f"👤 {user_info.username}")
 
-    # 状态信息
+    # Status information
     col1, col2 = st.columns(2)
 
     with col1:
         status_indicator = render_user_status_indicator(user_info.status)
-        st.metric("状态", f"{status_indicator} {user_info.status.value}")
+        st.metric("Status", f"{status_indicator} {user_info.status.value}")
 
     with col2:
         if user_info.last_seen:
-            st.metric("最后在线", format_last_seen(user_info.last_seen))
+            st.metric("Last seen", format_last_seen(user_info.last_seen))
         else:
-            st.metric("最后在线", "从未在线")
+            st.metric("Last seen", "Never online")
 
-    # 用户ID（调试信息）
-    with st.expander("详细信息"):
-        st.text(f"用户ID: {user_info.user_id}")
+    # User ID (debug information)
+    with st.expander("Detailed information"):
+        st.text(f"User ID: {user_info.user_id}")
         if user_info.last_seen:
             st.text(
-                f"最后在线时间: {user_info.last_seen.strftime('%Y-%m-%d %H:%M:%S')}"
+                f"Last seen time: {user_info.last_seen.strftime('%Y-%m-%d %H:%M:%S')}"
             )
