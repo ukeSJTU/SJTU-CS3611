@@ -91,6 +91,9 @@ def handle_state_notification(
     elif notification_type == NotificationType.MESSAGE_SENT:
         logger.info("Message sent successfully")
 
+    elif notification_type == NotificationType.MESSAGE_SENT_ACK:
+        logger.info("Message acknowledged by server successfully")
+
     elif notification_type == NotificationType.CONVERSATION_UPDATED:
         logger.info("Conversation updated")
 

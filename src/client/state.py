@@ -24,6 +24,7 @@ class NotificationType(Enum):
     # Private chat message notifications
     MESSAGE_RECEIVED = auto()
     MESSAGE_SENT = auto()
+    MESSAGE_SENT_ACK = auto()
     MESSAGE_DELETED = auto()
     CONVERSATION_UPDATED = auto()
 
@@ -628,7 +629,7 @@ class ApplicationState:
                     "is_confirmed": True,  # Add a new flag
                     "original_client_message_id": client_message_id,  # Send original ID for UI to update specific item
                 }
-                self._notify_listeners(NotificationType.MESSAGE_SENT, message_data)
+                self._notify_listeners(NotificationType.MESSAGE_SENT_ACK, message_data)
                 self._notify_listeners(
                     NotificationType.CONVERSATION_UPDATED,
                     {
