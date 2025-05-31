@@ -90,7 +90,8 @@
     "payload": {
         "status_message": "Message processed by server.",
         "server_message_id": "srv_msg_xyz789",
-        "client_message_id": "client_msg_uuid_001"
+        "client_message_id": "client_msg_uuid_001",
+        "message_timestamp": "2025-05-15T11:05:00Z"
     }
 }
 ```
@@ -101,6 +102,7 @@
 | `status_message` | string | 否 | 消息处理状态 (例如 "Message processed by server", "Recipient offline, message stored"). | `"Message processed by server."` |
 | `server_message_id` | string | 否 | 服务器为此消息生成的唯一 ID。 | `"srv_msg_xyz789"` |
 | `client_message_id` | string | 是 | 如果客户端在请求中提供了此 ID，服务器将其回显。 | `"client_msg_uuid_001"` |
+| `message_timestamp` | string (ISO8601) | 是 | 消息在服务端被处理并分配 `server_message_id` 时的精确时间戳。如果服务器提供此字段，客户端应使用此时间戳更新本地消息记录。 | `"2025-05-15T11:05:00Z"` |
 
 ---
 
