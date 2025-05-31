@@ -49,3 +49,4 @@ OPERATION_TIMEOUT_SECONDS = 30  # Seconds before an operation times out
 # Encryption configuration #
 #########################
 PRIVATE_KEY_DIR = "keys"
+DEFAULT_USERNAME = "anonymous"  # Note that this could be overridden by the environment variable WHISPER_USER
