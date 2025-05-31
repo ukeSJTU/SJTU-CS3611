@@ -20,8 +20,8 @@ if TYPE_CHECKING:
     from ...state import ApplicationState
 
 
-class PrivateMessageHandler:
-    """Handler for private message-related operations."""
+class PrivateChatHandler:
+    """Handler for private chat-related operations."""
 
     def __init__(self, app_state: "ApplicationState") -> None:
         """
