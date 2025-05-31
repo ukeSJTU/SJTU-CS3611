@@ -1,13 +1,15 @@
 import os
 import subprocess
 import sys
+import time
 
 import streamlit as st
 
 from src.client.args import get_config_overrides, parse_streamlit_arguments
-from src.client.ui.web.pages.conversation import conversation_interface
-from src.client.ui.web.pages.login import login_page
-from src.client.ui.web.pages.registration import registration_page
+from src.client.ui.web.pages.login import login_page as login_page_func
+from src.client.ui.web.pages.registration import (
+    registration_page as registration_page_func,
+)
 from src.client.ui.web.services.state_manager import (
     check_authentication_state,
     setup_client_core,
@@ -17,6 +19,7 @@ from src.client.ui.web.utils.session import (
     initialize_session_state,
 )
 from src.common.config import ClientConfig, load_client_config
+from src.common.env import OPERATION_TIMEOUT_SECONDS
 from src.common.logger import logger, setup_logging
 
 
@@ -97,12 +100,11 @@ def main_entry() -> None:
 
 def main() -> None:
     """Main Streamlit application."""
-    # Set page configuration
     st.set_page_config(
         page_title="Chat Client",
         page_icon="💬",
         layout="centered",
-        initial_sidebar_state="collapsed",
+        initial_sidebar_state="expanded",
     )
 
     # Initialize session state
@@ -114,28 +116,50 @@ def main() -> None:
     # Clear any pending operations on each run to prevent stale state
     # Only clear operations that might have completed but weren't cleaned up
     if st.session_state.operation_pending and st.session_state.operation_start_time:
-        import time
-
-        from src.common.env import OPERATION_TIMEOUT_SECONDS
-
         if (
             time.time() - st.session_state.operation_start_time
             > OPERATION_TIMEOUT_SECONDS
         ):
             clear_operation_state()
 
-    # Check for authentication state changes
-    check_authentication_state()
+    # Check for authentication state changes ONLY after initial setup is complete
+    # This prevents st.rerun() from being called during page configuration
+    if st.session_state.has_initialized:
+        check_authentication_state()
+
+    registration_page = st.Page(
+        registration_page_func, title="Register", icon=":material/app_registration:"
+    )
+    login_page = st.Page(login_page_func, title="Login", icon=":material/login:")
 
     # Main application logic
     if not st.session_state.authenticated:
+        logger.critical("Not authenticated")
+        logger.critical(
+            f"st.session_state.registration_mode: {st.session_state.registration_mode}"
+        )
         if st.session_state.registration_mode:
-            registration_page()
+            pg = st.navigation(
+                {
+                    "Register": [registration_page],
+                    "Login": [login_page],
+                }
+            )
         else:
-            login_page()
+            pg = st.navigation(
+                {
+                    "Login": [login_page],
+                }
+            )
     else:
         # User is authenticated - show the conversation interface
-        conversation_interface()
+        # conversation_interface()
+        raise NotImplementedError("Conversation interface is not implemented yet")
+
+    print("--------------------------------")
+    print("Calling pg.run()")
+    print("--------------------------------")
+    pg.run()
 
 
 if __name__ == "__main__":
