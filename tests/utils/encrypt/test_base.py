@@ -718,12 +718,12 @@ class TestEd25519ToX25519Conversion:
         # Test with wrong key type
         _, x25519_pub = crypto._generate_x25519_key_pair()
 
-        with pytest.raises(RuntimeError):
+        with pytest.raises(TypeError):
             # This should fail because X25519 keys don't have the same interface
             crypto.ed25519_to_x25519_pubkey(x25519_pub)  # type: ignore
 
         # Test with non-key object
-        with pytest.raises(AttributeError):
+        with pytest.raises(TypeError):
             crypto.ed25519_to_x25519_pubkey("not_a_key")  # type: ignore
 
     def test_ed25519_to_x25519_key_exchange_functionality(
