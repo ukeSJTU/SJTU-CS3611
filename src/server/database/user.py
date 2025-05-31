@@ -26,6 +26,7 @@ async def create_user(
     db: aiosqlite.Connection,
     username: str,
     password: str,
+    b64_identity_public_key: Optional[str] = None,
 ) -> Optional[User]:
     """
     Create a new user in the database.
@@ -34,6 +35,7 @@ async def create_user(
         db: Database connection
         username: Username for the new user
         password: Password for the new user (will be hashed)
+        b64_identity_public_key: Optional Base64 encoded Ed25519 identity public key
 
     Returns:
         User object if successful, None otherwise
@@ -46,11 +48,12 @@ async def create_user(
 
         # Insert the new user
         query = """
-            INSERT INTO users (user_id, username, hashed_password, created_at)
-            VALUES (?, ?, ?, ?)
+            INSERT INTO users (user_id, username, hashed_password, b64_identity_public_key, created_at)
+            VALUES (?, ?, ?, ?, ?)
         """
         cursor = await db.execute(
-            query, (user_id, username, hashed_password, created_at)
+            query,
+            (user_id, username, hashed_password, b64_identity_public_key, created_at),
         )
         await db.commit()
 
@@ -60,6 +63,7 @@ async def create_user(
             user_id=UserId(user_id),
             username=username,
             hashed_password=hashed_password,
+            b64_identity_public_key=b64_identity_public_key,
             created_at=created_at,
         )
         logger.info(f"Created new user: {username} (ID: {user_id})")
@@ -89,7 +93,10 @@ async def get_user_by_username(
         User object if found, None otherwise
     """
     try:
-        query = "SELECT id, user_id, username, hashed_password, created_at, last_login_at FROM users WHERE username = ?"
+        query = """
+            SELECT id, user_id, username, hashed_password, b64_identity_public_key, created_at, last_login_at 
+            FROM users WHERE username = ?
+        """
         async with db.execute(query, (username,)) as cursor:
             row = await cursor.fetchone()
             if row:
@@ -98,8 +105,9 @@ async def get_user_by_username(
                     user_id=UserId(row[1]),
                     username=row[2],
                     hashed_password=row[3],
-                    created_at=row[4],
-                    last_login_at=row[5],
+                    b64_identity_public_key=row[4],
+                    created_at=row[5],
+                    last_login_at=row[6],
                 )
             return None
     except Exception as e:
@@ -119,7 +127,10 @@ async def get_user_by_user_id(db: aiosqlite.Connection, user_id: str) -> Optiona
         User object if found, None otherwise
     """
     try:
-        query = "SELECT id, user_id, username, hashed_password, created_at, last_login_at FROM users WHERE user_id = ?"
+        query = """
+            SELECT id, user_id, username, hashed_password, b64_identity_public_key, created_at, last_login_at 
+            FROM users WHERE user_id = ?
+        """
         async with db.execute(query, (user_id,)) as cursor:
             row = await cursor.fetchone()
             if row:
@@ -128,8 +139,9 @@ async def get_user_by_user_id(db: aiosqlite.Connection, user_id: str) -> Optiona
                     user_id=UserId(row[1]),
                     username=row[2],
                     hashed_password=row[3],
-                    created_at=row[4],
-                    last_login_at=row[5],
+                    b64_identity_public_key=row[4],
+                    created_at=row[5],
+                    last_login_at=row[6],
                 )
             return None
     except Exception as e:
@@ -157,6 +169,32 @@ async def update_user_last_login(db: aiosqlite.Connection, user_id: str) -> bool
         return True
     except Exception as e:
         logger.error(f"Error updating last login for user {user_id}: {str(e)}")
+        await db.rollback()
+        return False
+
+
+async def update_user_identity_public_key(
+    db: aiosqlite.Connection, user_id: str, b64_identity_public_key: str
+) -> bool:
+    """
+    Update the identity public key for a user.
+
+    Args:
+        db: Database connection
+        user_id: ID of the user to update
+        b64_identity_public_key: Base64 encoded Ed25519 identity public key
+
+    Returns:
+        True if successful, False otherwise
+    """
+    try:
+        query = "UPDATE users SET b64_identity_public_key = ? WHERE user_id = ?"
+        await db.execute(query, (b64_identity_public_key, user_id))
+        await db.commit()
+        logger.info(f"Updated identity public key for user {user_id}")
+        return True
+    except Exception as e:
+        logger.error(f"Error updating identity public key for user {user_id}: {str(e)}")
         await db.rollback()
         return False
 
@@ -199,7 +237,7 @@ async def get_users_by_ids(db: aiosqlite.Connection, user_ids: List[str]) -> Lis
         # Create placeholders for the IN clause
         placeholders = ",".join(["?"] * len(user_ids))
         query = f"""
-            SELECT id, user_id, username, hashed_password, created_at, last_login_at 
+            SELECT id, user_id, username, hashed_password, b64_identity_public_key, created_at, last_login_at 
             FROM users 
             WHERE user_id IN ({placeholders})
         """
@@ -214,8 +252,9 @@ async def get_users_by_ids(db: aiosqlite.Connection, user_ids: List[str]) -> Lis
                         user_id=UserId(row[1]),
                         username=row[2],
                         hashed_password=row[3],
-                        created_at=row[4],
-                        last_login_at=row[5],
+                        b64_identity_public_key=row[4],
+                        created_at=row[5],
+                        last_login_at=row[6],
                     )
                 )
             return users
