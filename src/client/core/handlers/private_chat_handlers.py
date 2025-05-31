@@ -12,9 +12,15 @@ from src.utils.protocol import (
     PrivateChatMessageSentAckMessage,
     ReceivePrivateChatMessageNotificationMessage,
 )
+from src.utils.protocol.messages import (
+    PrivateChatMessageRecallAckMessage,
+    ReceivePrivateChatMessageRecallNotificationMessage,
+)
 from src.utils.protocol.payloads import (
+    PrivateChatMessageRecallAckPayload,
     PrivateChatMessageSentAckPayload,
     ReceivePrivateChatMessageNotificationPayload,
+    ReceivePrivateChatMessageRecallNotificationPayload,
 )
 
 if TYPE_CHECKING:
@@ -128,3 +134,31 @@ class PrivateChatHandler:
             import traceback
 
             logger.error(traceback.format_exc())
+
+    def handle_private_chat_message_recall_notification(
+        self, message: ReceivePrivateChatMessageRecallNotificationMessage
+    ) -> None:
+        """
+        Process incoming private chat message recall notification.
+        """
+        payload: ReceivePrivateChatMessageRecallNotificationPayload = message.payload
+
+        logger.info(
+            f"Received private chat message recall notification: {payload.server_message_id_to_recall}"
+        )
+
+        # TODO: not implemented yet
+
+    def handle_private_chat_message_recall_ack(
+        self, message: PrivateChatMessageRecallAckMessage
+    ) -> None:
+        """
+        Process incoming private chat message recall acknowledgment.
+        """
+        payload: PrivateChatMessageRecallAckPayload = message.payload
+
+        logger.info(
+            f"Received private chat message recall acknowledgment: {payload.recalled_server_message_id}"
+        )
+
+        # TODO: not implemented yet
