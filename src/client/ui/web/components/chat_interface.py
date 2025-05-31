@@ -20,7 +20,7 @@ def display_chat_interface(client_core: "ClientCore") -> None:
         return
 
     # Header with back button and user info
-    col1, col2, col3 = st.columns([1, 3, 1])
+    col1, col2, col3 = st.columns([1, 4, 1])
 
     with col1:
         if st.button("← Back", help="Return to conversation list"):
@@ -28,9 +28,6 @@ def display_chat_interface(client_core: "ClientCore") -> None:
             st.rerun()
 
     with col2:
-        st.subheader(f"💬 Chat with {st.session_state.selected_username}")
-
-    with col3:
         # Show user status
         user_statuses = st.session_state.app_state.get_user_statuses()
         selected_user_status = user_statuses.get(
@@ -40,7 +37,10 @@ def display_chat_interface(client_core: "ClientCore") -> None:
             status_emoji = (
                 "🟢" if selected_user_status.status.value == "ONLINE" else "🔴"
             )
-            st.write(f"{status_emoji} {selected_user_status.status.value}")
+            st.markdown(f"### {status_emoji} {st.session_state.selected_username}")
+            st.caption(f"Status: {selected_user_status.status.value}")
+        else:
+            st.markdown(f"### 💬 {st.session_state.selected_username}")
 
     # Get conversation messages
     current_user_id = UserId(st.session_state.user_id)
@@ -50,59 +50,128 @@ def display_chat_interface(client_core: "ClientCore") -> None:
         current_user_id, selected_user_id
     )
 
-    # Display messages
-    st.subheader("Messages")
+    # Create CSS for chat styling
+    st.markdown(
+        """
+        <style>
+        .chat-container {
+            height: 400px;
+            overflow-y: auto;
+            padding: 20px;
+            border: 1px solid #e0e0e0;
+            border-radius: 10px;
+            background-color: #f8f9fa;
+            margin-bottom: 20px;
+        }
+        
+        .message-bubble {
+            margin: 10px 0;
+            padding: 12px 16px;
+            border-radius: 18px;
+            max-width: 70%;
+            word-wrap: break-word;
+            position: relative;
+        }
+        
+        .message-sent {
+            background-color: #007bff;
+            color: white;
+            margin-left: auto;
+            margin-right: 0;
+            text-align: right;
+        }
+        
+        .message-received {
+            background-color: #ffffff;
+            color: #333333;
+            margin-left: 0;
+            margin-right: auto;
+            border: 1px solid #e0e0e0;
+        }
+        
+        .message-time {
+            font-size: 0.75em;
+            opacity: 0.7;
+            margin-top: 5px;
+        }
+        
+        .message-sender {
+            font-size: 0.8em;
+            font-weight: bold;
+            margin-bottom: 3px;
+        }
+        
+        .no-messages {
+            text-align: center;
+            color: #666;
+            font-style: italic;
+            margin-top: 100px;
+        }
+        </style>
+    """,
+        unsafe_allow_html=True,
+    )
 
-    # Create a container for messages with fixed height and scrolling
-    message_container = st.container()
+    # Display messages in a chat container
+    st.markdown("---")
 
-    with message_container:
-        if not messages:
-            st.info("No messages yet. Start the conversation!")
-        else:
-            for message in messages:
-                is_sent = message.sender_user_id == current_user_id
-
-                if is_sent:
-                    # Sent message (align right)
-                    col1, col2 = st.columns([1, 3])
-                    with col2:
-                        st.markdown(
-                            f"""
-                            <div style="background-color: #007bff; color: white; padding: 10px; 
-                                      border-radius: 10px; margin: 5px 0; text-align: right;">
-                                <strong>You:</strong> {message.content.body}<br>
-                                <small>{message.created_at.strftime("%m/%d %H:%M:%S")}</small>
-                            </div>
-                            """,
-                            unsafe_allow_html=True,
-                        )
-                else:
-                    # Received message (align left)
-                    col1, col2 = st.columns([3, 1])
-                    with col1:
-                        st.markdown(
-                            f"""
-                            <div style="background-color: #f1f1f1; color: black; padding: 10px; 
-                                      border-radius: 10px; margin: 5px 0;">
-                                <strong>{st.session_state.selected_username}:</strong> {message.content.body}<br>
-                                <small>{message.created_at.strftime("%m/%d %H:%M:%S")}</small>
-                            </div>
-                            """,
-                            unsafe_allow_html=True,
-                        )
-
-    # Message input form
-    st.subheader("Send Message")
-
-    with st.form("message_form"):
-        message_text = st.text_area(
-            "Type your message:", height=100, placeholder="Type your message here..."
+    if not messages:
+        st.markdown(
+            '<div class="chat-container"><div class="no-messages">No messages yet. Start the conversation! 💬</div></div>',
+            unsafe_allow_html=True,
         )
+    else:
+        # Build the chat HTML
+        chat_html = '<div class="chat-container">'
 
-        col1, col2 = st.columns([3, 1])
+        # Sort messages by creation time (chronological order)
+        sorted_messages = sorted(messages, key=lambda x: x.created_at)
+
+        for message in sorted_messages:
+            is_sent = message.sender_user_id == current_user_id
+
+            if is_sent:
+                # User's message (right side)
+                chat_html += f"""
+                <div class="message-bubble message-sent">
+                    <div class="message-sender">You</div>
+                    <div>{message.content.body}</div>
+                    <div class="message-time">{message.created_at.strftime("%m/%d %H:%M")}</div>
+                </div>
+                """
+            else:
+                # Peer's message (left side)
+                chat_html += f"""
+                <div class="message-bubble message-received">
+                    <div class="message-sender">{st.session_state.selected_username}</div>
+                    <div>{message.content.body}</div>
+                    <div class="message-time">{message.created_at.strftime("%m/%d %H:%M")}</div>
+                </div>
+                """
+
+        chat_html += "</div>"
+
+        # Display the chat
+        st.markdown(chat_html, unsafe_allow_html=True)
+
+    # Message input form at the bottom
+    st.markdown("### Send Message")
+
+    with st.form("message_form", clear_on_submit=True):
+        # Use columns for better layout
+        col1, col2 = st.columns([4, 1])
+
+        with col1:
+            message_text = st.text_input(
+                "Type your message:",
+                placeholder="Type your message here...",
+                label_visibility="collapsed",
+            )
+
         with col2:
-            send_button = st.form_submit_button("Send 📤", type="primary")
+            send_button = st.form_submit_button(
+                "Send 📤", type="primary", use_container_width=True
+            )
 
         if send_button and message_text.strip():
             success = client_core.send_private_chat_message(
@@ -120,3 +189,7 @@ def display_chat_interface(client_core: "ClientCore") -> None:
                 )
         elif send_button and not message_text.strip():
             st.warning("Please enter a message before sending.")
+
+    # Auto-refresh for new messages
+    if st.button("🔄 Refresh Messages", help="Check for new messages"):
+        st.rerun()

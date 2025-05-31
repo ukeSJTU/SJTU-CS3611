@@ -1,17 +1,13 @@
 """State management service for Streamlit UI."""
 
-import time
 from typing import TYPE_CHECKING, Any, Optional
 
 import streamlit as st
 
-from src.client.state import ApplicationState, NotificationType
+from src.client.state import NotificationType
 from src.common.logger import logger
-from src.common.models import UserId
 
 if TYPE_CHECKING:
-    from src.client.core.client import ClientCore
-else:
     from src.client.core.client import ClientCore
 
 

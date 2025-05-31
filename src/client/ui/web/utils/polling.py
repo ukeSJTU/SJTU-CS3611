@@ -1,7 +1,7 @@
 """Polling utilities for handling long-running operations in Streamlit UI."""
 
 import time
-from typing import Any, Callable
+from typing import Callable
 
 import streamlit as st
 
