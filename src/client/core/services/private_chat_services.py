@@ -33,7 +33,7 @@ class PrivateChatService(BaseService):
         """
         self.signal_manager = signal_manager
 
-    def send_private_chat(self, recipient_id: UserId, message: str) -> bool:
+    def send_private_chat_message(self, recipient_id: UserId, message: str) -> bool:
         """
         Send a private chat message to a user.
 
