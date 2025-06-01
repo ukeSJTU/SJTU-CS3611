@@ -6,7 +6,7 @@ from streamlit_plugins.components.theme_changer.entity import (
 )
 
 init_theme_data = dict(
-    config_light=ThemeInput(
+    solarized_light=ThemeInput(
         name="Solarized Light",
         icon=":material/sunny_snowing:",
         order=0,
