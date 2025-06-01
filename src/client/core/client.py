@@ -2,19 +2,22 @@ from typing import Dict, List, Optional
 
 from src.client.core.connection import ConnectionManager
 from src.client.core.handlers.auth_handlers import AuthHandler
+from src.client.core.handlers.group_chat_handlers import GroupChatHandler
 from src.client.core.handlers.presence_handlers import PresenceHandler
 from src.client.core.handlers.private_chat_handlers import PrivateChatHandler
 from src.client.core.services.auth_services import (
     AuthService,
+    FetchMyGroupsPostActionStrategy,
     RetrieveUserStatusPostActionStrategy,
 )
 from src.client.core.services.base_services import PostActionStrategy
+from src.client.core.services.group_chat_services import GroupChatService
 from src.client.core.services.persence_services import PresenceService
 from src.client.core.services.private_chat_services import PrivateChatService
 from src.client.state import ApplicationState
 from src.common.config import ClientConfig
 from src.common.logger import logger
-from src.common.models import UserId
+from src.common.models import GroupId, UserId
 from src.utils.encrypt.signal import SignalProtocolManager
 from src.utils.protocol.enums import MessageType
 from src.utils.protocol.unions import AnyMessage
@@ -59,16 +62,21 @@ class ClientCore:
         self.private_chat_service = PrivateChatService(
             self.connection_manager, self.app_state
         )
+        self.group_chat_service = GroupChatService(
+            self.connection_manager, self.app_state
+        )
 
         # Initialize handlers
         self.auth_handler = AuthHandler(self.app_state)
         self.presence_handler = PresenceHandler(self.app_state)
         self.private_chat_handler = PrivateChatHandler(self.app_state)
+        self.group_chat_handler = GroupChatHandler(self.app_state)
 
         # Initialize post-action strategies
         self._post_action_strategies: Dict[MessageType, List[PostActionStrategy]] = {
             MessageType.LOGIN_RESPONSE: [
                 RetrieveUserStatusPostActionStrategy(),
+                FetchMyGroupsPostActionStrategy(),
             ],
         }
 
@@ -127,6 +135,32 @@ class ClientCore:
                 self.private_chat_handler.handle_private_chat_message_sent_ack(message)
             elif message.type == MessageType.RECEIVE_PRIVATE_CHAT_MESSAGE_NOTIFICATION:
                 self.private_chat_handler.handle_private_message_notification(message)
+
+            # Group chat responses and notifications
+            elif message.type == MessageType.CREATE_GROUP_RESPONSE:
+                self.group_chat_handler.handle_create_group_response(message)
+            elif message.type == MessageType.UPDATE_GROUP_INFO_RESPONSE:
+                self.group_chat_handler.handle_update_group_info_response(message)
+            elif message.type == MessageType.GROUP_INFO_UPDATED_NOTIFICATION:
+                self.group_chat_handler.handle_group_info_updated_notification(message)
+            elif message.type == MessageType.JOIN_GROUP_RESPONSE:
+                self.group_chat_handler.handle_join_group_response(message)
+            elif message.type == MessageType.USER_JOINED_GROUP_NOTIFICATION:
+                self.group_chat_handler.handle_user_joined_group_notification(message)
+            elif message.type == MessageType.LEAVE_GROUP_RESPONSE:
+                self.group_chat_handler.handle_leave_group_response(message)
+            elif message.type == MessageType.USER_LEFT_GROUP_NOTIFICATION:
+                self.group_chat_handler.handle_user_left_group_notification(message)
+            elif message.type == MessageType.GET_MY_GROUPS_RESPONSE:
+                self.group_chat_handler.handle_get_my_groups_response(message)
+            elif message.type == MessageType.SEND_GROUP_CHAT_MESSAGE_ACK:
+                self.group_chat_handler.handle_group_chat_message_sent_ack(message)
+            elif message.type == MessageType.RECEIVE_GROUP_CHAT_MESSAGE_NOTIFICATION:
+                self.group_chat_handler.handle_group_message_notification(message)
+            elif message.type == MessageType.GROUP_CHAT_MESSAGE_RECALL_NOTIFICATION:
+                self.group_chat_handler.handle_group_chat_message_recall_notification(
+                    message
+                )
 
             # Error response
             elif message.type == MessageType.ERROR_RESPONSE:
@@ -197,13 +231,128 @@ class ClientCore:
 
         return self.auth_service.logout()
 
+    # Private chat methods
+
     def send_private_chat_message(self, recipient_id: UserId, message: str) -> bool:
         """
         Send a private chat message to a recipient.
+
+        Args:
+            recipient_id: The ID of the message recipient
+            message: The message content to send
+
+        Returns:
+            bool: True if request was sent successfully
         """
         return self.private_chat_service.send_private_chat_message(
             recipient_id, message
         )
+
+    # Group chat methods
+
+    def create_group(self, name: str, description: Optional[str] = None) -> bool:
+        """
+        Create a new group chat.
+
+        Args:
+            name: Name of the group
+            description: Optional description of the group
+
+        Returns:
+            bool: True if request was sent successfully
+        """
+        return self.group_chat_service.create_group(name, description)
+
+    def update_group_info(
+        self,
+        group_id: GroupId,
+        name: Optional[str] = None,
+        description: Optional[str] = None,
+    ) -> bool:
+        """
+        Update group information such as name or description.
+
+        Args:
+            group_id: ID of the group to update
+            name: Optional new name for the group
+            description: Optional new description for the group
+
+        Returns:
+            bool: True if request was sent successfully
+        """
+        return self.group_chat_service.update_group_info(group_id, name, description)
+
+    def join_group(self, group_id: GroupId) -> bool:
+        """
+        Join an existing group.
+
+        Args:
+            group_id: ID of the group to join
+
+        Returns:
+            bool: True if request was sent successfully
+        """
+        return self.group_chat_service.join_group(group_id)
+
+    def leave_group(self, group_id: GroupId) -> bool:
+        """
+        Leave a group.
+
+        Args:
+            group_id: ID of the group to leave
+
+        Returns:
+            bool: True if request was sent successfully
+        """
+        return self.group_chat_service.leave_group(group_id)
+
+    def get_my_groups(self) -> bool:
+        """
+        Request a list of groups that the current user belongs to.
+
+        Returns:
+            bool: True if request was sent successfully
+        """
+        return self.group_chat_service.get_my_groups()
+
+    def send_group_chat_message(self, group_id: GroupId, message: str) -> bool:
+        """
+        Send a message to a group chat.
+
+        Args:
+            group_id: ID of the group to send the message to
+            message: Content of the message
+
+        Returns:
+            bool: True if request was sent successfully
+        """
+        return self.group_chat_service.send_group_chat_message(group_id, message)
+
+    def add_user_to_group(self, group_id: GroupId, user_id: UserId) -> bool:
+        """
+        Add a user to a group (if current user has permission).
+
+        Args:
+            group_id: ID of the group
+            user_id: ID of the user to add
+
+        Returns:
+            bool: True if request was sent successfully
+        """
+        return self.group_chat_service.add_user_to_group(group_id, user_id)
+
+    def remove_user_from_group(self, group_id: GroupId, user_id: UserId) -> bool:
+        """
+        Remove a user from a group (if current user has permission).
+
+        Args:
+            group_id: ID of the group
+            user_id: ID of the user to remove
+
+        Returns:
+            bool: True if request was sent successfully
+        """
+        return self.group_chat_service.remove_user_from_group(group_id, user_id)
 
     def _execute_post_actions(self, message: AnyMessage) -> None:
         """Execute post-action strategies for a given message."""

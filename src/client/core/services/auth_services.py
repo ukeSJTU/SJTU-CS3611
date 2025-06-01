@@ -154,16 +154,76 @@ class AuthService(BaseService):
 
 
 class RetrieveUserStatusPostActionStrategy(PostActionStrategy):
-    """
-    Strategy for retrieving user status after login.
-    """
+    """Strategy to retrieve user statuses after successful login."""
 
     def should_execute(
         self, message: AnyMessage, app_state: "ApplicationState"
     ) -> bool:
-        """Determine if the post-action strategy should be executed."""
-        return message.type == MessageType.LOGIN_RESPONSE
+        """
+        Determine if this post-action should execute.
+
+        Args:
+            message: The message that triggered this post-action
+            app_state: The current application state
+
+        Returns:
+            bool: True if we should execute this post-action
+        """
+        # Check if this is a successful login response
+        if message.type != MessageType.LOGIN_RESPONSE:
+            return False
+
+        payload = message.payload
+        if not hasattr(payload, "success") or not payload.success:
+            return False
+
+        return True
 
     def execute(self, client_core: "ClientCore", message: AnyMessage) -> None:
-        """Execute the post-action strategy."""
+        """
+        Execute the post-action.
+
+        Args:
+            client_core: The client core instance
+            message: The message that triggered this post-action
+        """
+        logger.info("Auto-retrieving user statuses after login")
         client_core.presence_service.query_all_user_status()
+
+
+class FetchMyGroupsPostActionStrategy(PostActionStrategy):
+    """Strategy to fetch user's groups after successful login."""
+
+    def should_execute(
+        self, message: AnyMessage, app_state: "ApplicationState"
+    ) -> bool:
+        """
+        Determine if this post-action should execute.
+
+        Args:
+            message: The message that triggered this post-action
+            app_state: The current application state
+
+        Returns:
+            bool: True if we should execute this post-action
+        """
+        # Check if this is a successful login response
+        if message.type != MessageType.LOGIN_RESPONSE:
+            return False
+
+        payload = message.payload
+        if not hasattr(payload, "success") or not payload.success:
+            return False
+
+        return True
+
+    def execute(self, client_core: "ClientCore", message: AnyMessage) -> None:
+        """
+        Execute the post-action.
+
+        Args:
+            client_core: The client core instance
+            message: The message that triggered this post-action
+        """
+        logger.info("Auto-retrieving user's groups after login")
+        client_core.group_chat_service.get_my_groups()
