@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 # Type Aliases for IDs and Tokens
 UserId = NewType("UserId", str)
+GroupId = NewType("GroupId", str)
 SessionToken = NewType("SessionToken", str)
 SignedPreKeyId = NewType("SignedPreKeyId", int)
 OneTimePreKeyId = NewType("OneTimePreKeyId", int)
@@ -190,6 +191,60 @@ class StoredOneTimePreKey(BaseModel):
         return OneTimePreKeyId(uuid.uuid4().int)
 
 
+class Group(BaseModel):
+    """
+    Represents a chat group.
+    Stores group metadata including name, creator, and creation time.
+    """
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    id: Optional[int] = Field(
+        default=None, description="Primary Key, auto-incrementing in the database."
+    )
+    group_id: GroupId = Field(
+        description="Server-generated unique group ID. Should be indexed."
+    )
+    group_name: str = Field(..., max_length=255, description="Name of the group.")
+    group_description: Optional[str] = Field(
+        default=None, max_length=255, description="Description of the group."
+    )
+    creator_user_id: UserId = Field(
+        description="User ID of the group creator. Foreign Key to User.user_id."
+    )
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(UTC),
+        description="Timestamp of group creation.",
+    )
+
+    @classmethod
+    def generate_group_id(cls) -> GroupId:
+        """Generate a unique group ID prefixed with 'grp_'."""
+        return GroupId(f"grp_{uuid.uuid4().hex[:12]}")
+
+
+class GroupMember(BaseModel):
+    """
+    Represents the membership of a user in a group.
+    Links users to groups and stores when they joined.
+    """
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    id: Optional[int] = Field(
+        default=None, description="Primary Key, auto-incrementing in the database."
+    )
+    group_id: GroupId = Field(description="Group ID. Foreign Key to Group.group_id.")
+    user_id: UserId = Field(
+        description="User ID of the member. Foreign Key to User.user_id."
+    )
+    joined_at: datetime = Field(
+        default_factory=lambda: datetime.now(UTC),
+        description="Timestamp when the user joined the group.",
+    )
+    # Composite unique key (group_id, user_id) should be enforced by the database.
+
+
 class RatchetHeader(BaseModel):
     """
     Header information for double ratchet encrypted messages.
@@ -319,4 +374,45 @@ class PrivateChatMessage(BaseModel):
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(UTC),
         description="Timestamp of the private chat message creation.",
+    )
+
+
+class GroupChatMessageStatus(str, Enum):
+    """
+    Enum defining group chat message status values.
+    """
+
+    ACTIVE = "ACTIVE"
+    RECALLED = "RECALLED"
+
+
+class GroupChatMessage(BaseModel):
+    """
+    Represents a group chat message.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: Optional[int] = Field(
+        default=None, description="Primary Key, auto-incrementing in the database."
+    )
+    message_id: str = Field(description="Unique message ID for the group chat message.")
+    group_id: GroupId = Field(
+        description="Group ID where the message was sent. Foreign Key to Group.group_id."
+    )
+    sender_user_id: UserId = Field(
+        description="User ID of the sender of the group chat message."
+    )
+    content: str = Field(description="Text content of the group chat message.")
+    status: GroupChatMessageStatus = Field(
+        default=GroupChatMessageStatus.ACTIVE,
+        description="Status of the message (active or recalled).",
+    )
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(UTC),
+        description="Timestamp of the group chat message creation.",
+    )
+    recalled_at: Optional[datetime] = Field(
+        default=None,
+        description="Timestamp when the message was recalled (if applicable).",
     )
