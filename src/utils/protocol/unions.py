@@ -11,6 +11,8 @@ from typing import Union
 from pydantic import BaseModel, Field
 
 from .messages import (
+    AddUserToGroupRequestMessage,
+    AddUserToGroupResponseMessage,
     CreateGroupRequestMessage,
     CreateGroupResponseMessage,
     ErrorResponseMessage,
@@ -40,13 +42,17 @@ from .messages import (
     ReceivePrivateChatMessageRecallNotificationMessage,
     RegisterRequestMessage,
     RegisterResponseMessage,
+    RemoveUserFromGroupRequestMessage,
+    RemoveUserFromGroupResponseMessage,
     SendGroupChatMessageAckMessage,
     SendGroupChatMessageRequestMessage,
     SendPrivateChatMessageRequestMessage,
     UpdateGroupInfoRequestMessage,
     UpdateGroupInfoResponseMessage,
+    UserAddedToGroupNotificationMessage,
     UserJoinedGroupNotificationMessage,
     UserLeftGroupNotificationMessage,
+    UserRemovedFromGroupNotificationMessage,
     UserStatusUpdateNotificationMessage,
 )
 
@@ -96,6 +102,12 @@ AnyMessage = Union[
     RecallGroupChatMessageRequestMessage,
     GroupChatMessageRecalledAckMessage,
     GroupChatMessageRecallNotificationMessage,
+    AddUserToGroupRequestMessage,
+    AddUserToGroupResponseMessage,
+    UserAddedToGroupNotificationMessage,
+    RemoveUserFromGroupRequestMessage,
+    RemoveUserFromGroupResponseMessage,
+    UserRemovedFromGroupNotificationMessage,
 ]
 
 

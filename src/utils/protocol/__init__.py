@@ -32,6 +32,8 @@ from .enums import MessageType
 
 # Import all message envelope classes
 from .messages import (
+    AddUserToGroupRequestMessage,
+    AddUserToGroupResponseMessage,
     BaseMessageEnvelope,
     CreateGroupRequestMessage,
     CreateGroupResponseMessage,
@@ -62,18 +64,24 @@ from .messages import (
     ReceivePrivateChatMessageRecallNotificationMessage,
     RegisterRequestMessage,
     RegisterResponseMessage,
+    RemoveUserFromGroupRequestMessage,
+    RemoveUserFromGroupResponseMessage,
     SendGroupChatMessageAckMessage,
     SendGroupChatMessageRequestMessage,
     SendPrivateChatMessageRequestMessage,
     UpdateGroupInfoRequestMessage,
     UpdateGroupInfoResponseMessage,
+    UserAddedToGroupNotificationMessage,
     UserJoinedGroupNotificationMessage,
     UserLeftGroupNotificationMessage,
+    UserRemovedFromGroupNotificationMessage,
     UserStatusUpdateNotificationMessage,
 )
 
 # Import all payload classes and helper models
 from .payloads import (
+    AddUserToGroupRequestPayload,
+    AddUserToGroupResponsePayload,
     CreateGroupRequestPayload,
     CreateGroupResponsePayload,
     ErrorResponsePayload,
@@ -104,13 +112,17 @@ from .payloads import (
     ReceivePrivateChatMessageRecallNotificationPayload,
     RegisterRequestPayload,
     RegisterResponsePayload,
+    RemoveUserFromGroupRequestPayload,
+    RemoveUserFromGroupResponsePayload,
     SendGroupChatMessageAckPayload,
     SendGroupChatMessageRequestPayload,
     SendPrivateChatMessageRequestPayload,
     UpdateGroupInfoRequestPayload,
     UpdateGroupInfoResponsePayload,
+    UserAddedToGroupNotificationPayload,
     UserJoinedGroupNotificationPayload,
     UserLeftGroupNotificationPayload,
+    UserRemovedFromGroupNotificationPayload,
     UserStatusUpdateNotificationPayload,
 )
 
@@ -195,6 +207,12 @@ __all__ = [
     "RecallGroupChatMessageRequestPayload",
     "GroupChatMessageRecalledAckPayload",
     "GroupChatMessageRecallNotificationPayload",
+    "AddUserToGroupRequestPayload",
+    "AddUserToGroupResponsePayload",
+    "UserAddedToGroupNotificationPayload",
+    "RemoveUserFromGroupRequestPayload",
+    "RemoveUserFromGroupResponsePayload",
+    "UserRemovedFromGroupNotificationPayload",
     "CreateGroupRequestMessage",
     "CreateGroupResponseMessage",
     "UpdateGroupInfoRequestMessage",
@@ -214,6 +232,12 @@ __all__ = [
     "RecallGroupChatMessageRequestMessage",
     "GroupChatMessageRecalledAckMessage",
     "GroupChatMessageRecallNotificationMessage",
+    "AddUserToGroupRequestMessage",
+    "AddUserToGroupResponseMessage",
+    "UserAddedToGroupNotificationMessage",
+    "RemoveUserFromGroupRequestMessage",
+    "RemoveUserFromGroupResponseMessage",
+    "UserRemovedFromGroupNotificationMessage",
     # Error Handling
     "ErrorResponsePayload",
     "ErrorResponseMessage",

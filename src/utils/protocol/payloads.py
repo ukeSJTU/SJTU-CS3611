@@ -555,6 +555,98 @@ class GroupChatMessageRecallNotificationPayload(BaseModel):
     recall_timestamp: datetime
 
 
+class AddUserToGroupRequestPayload(BaseModel):
+    """
+    Payload for adding a user to a group.
+
+    Contains the group ID and the user ID to add.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    group_id: str
+    user_id: str
+
+
+class AddUserToGroupResponsePayload(BaseModel):
+    """
+    Response payload for add user to group requests.
+
+    Includes success status, message, and IDs of the group and added user.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    success: bool
+    message: str
+    group_id: str
+    user_id: str
+
+
+class UserAddedToGroupNotificationPayload(BaseModel):
+    """
+    Notification payload for user added to group events.
+
+    Sent to group members when a user is added to the group by another user.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    group_id: str
+    group_name: str
+    added_user_id: str
+    added_username: str
+    added_by_user_id: str
+    added_by_username: str
+
+
+class RemoveUserFromGroupRequestPayload(BaseModel):
+    """
+    Payload for removing a user from a group.
+
+    Contains the group ID, the user ID to remove, and an optional reason.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    group_id: str
+    user_id: str
+    reason: Optional[str] = None
+
+
+class RemoveUserFromGroupResponsePayload(BaseModel):
+    """
+    Response payload for remove user from group requests.
+
+    Includes success status, message, and IDs of the group and removed user.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    success: bool
+    message: str
+    group_id: str
+    user_id: str
+
+
+class UserRemovedFromGroupNotificationPayload(BaseModel):
+    """
+    Notification payload for user removed from group events.
+
+    Sent to group members when a user is removed from the group by another user.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    group_id: str
+    group_name: str
+    removed_user_id: str
+    removed_username: str
+    removed_by_user_id: str
+    removed_by_username: str
+    reason: Optional[str] = None
+
+
 # --- Error Response Payload ---
 
 

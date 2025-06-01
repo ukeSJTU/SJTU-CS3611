@@ -17,6 +17,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_valid
 
 from .enums import MessageType
 from .payloads import (
+    AddUserToGroupRequestPayload,
+    AddUserToGroupResponsePayload,
     CreateGroupRequestPayload,
     CreateGroupResponsePayload,
     ErrorResponsePayload,
@@ -46,13 +48,17 @@ from .payloads import (
     ReceivePrivateChatMessageRecallNotificationPayload,
     RegisterRequestPayload,
     RegisterResponsePayload,
+    RemoveUserFromGroupRequestPayload,
+    RemoveUserFromGroupResponsePayload,
     SendGroupChatMessageAckPayload,
     SendGroupChatMessageRequestPayload,
     SendPrivateChatMessageRequestPayload,
     UpdateGroupInfoRequestPayload,
     UpdateGroupInfoResponsePayload,
+    UserAddedToGroupNotificationPayload,
     UserJoinedGroupNotificationPayload,
     UserLeftGroupNotificationPayload,
+    UserRemovedFromGroupNotificationPayload,
     UserStatusUpdateNotificationPayload,
 )
 
@@ -449,3 +455,57 @@ class GroupChatMessageRecallNotificationMessage(BaseMessageEnvelope):
         MessageType.GROUP_CHAT_MESSAGE_RECALL_NOTIFICATION
     )
     payload: GroupChatMessageRecallNotificationPayload
+
+
+class AddUserToGroupRequestMessage(BaseMessageEnvelope):
+    """Message envelope for add user to group requests."""
+
+    type: Literal[MessageType.ADD_USER_TO_GROUP_REQUEST] = (
+        MessageType.ADD_USER_TO_GROUP_REQUEST
+    )
+    payload: AddUserToGroupRequestPayload
+
+
+class AddUserToGroupResponseMessage(BaseMessageEnvelope):
+    """Message envelope for add user to group responses."""
+
+    type: Literal[MessageType.ADD_USER_TO_GROUP_RESPONSE] = (
+        MessageType.ADD_USER_TO_GROUP_RESPONSE
+    )
+    payload: AddUserToGroupResponsePayload
+
+
+class UserAddedToGroupNotificationMessage(BaseMessageEnvelope):
+    """Message envelope for user added to group notifications."""
+
+    type: Literal[MessageType.USER_ADDED_TO_GROUP_NOTIFICATION] = (
+        MessageType.USER_ADDED_TO_GROUP_NOTIFICATION
+    )
+    payload: UserAddedToGroupNotificationPayload
+
+
+class RemoveUserFromGroupRequestMessage(BaseMessageEnvelope):
+    """Message envelope for remove user from group requests."""
+
+    type: Literal[MessageType.REMOVE_USER_FROM_GROUP_REQUEST] = (
+        MessageType.REMOVE_USER_FROM_GROUP_REQUEST
+    )
+    payload: RemoveUserFromGroupRequestPayload
+
+
+class RemoveUserFromGroupResponseMessage(BaseMessageEnvelope):
+    """Message envelope for remove user from group responses."""
+
+    type: Literal[MessageType.REMOVE_USER_FROM_GROUP_RESPONSE] = (
+        MessageType.REMOVE_USER_FROM_GROUP_RESPONSE
+    )
+    payload: RemoveUserFromGroupResponsePayload
+
+
+class UserRemovedFromGroupNotificationMessage(BaseMessageEnvelope):
+    """Message envelope for user removed from group notifications."""
+
+    type: Literal[MessageType.USER_REMOVED_FROM_GROUP_NOTIFICATION] = (
+        MessageType.USER_REMOVED_FROM_GROUP_NOTIFICATION
+    )
+    payload: UserRemovedFromGroupNotificationPayload
