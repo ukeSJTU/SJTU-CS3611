@@ -18,6 +18,7 @@ from src.common.models import (
     UserId,
 )
 from src.utils.protocol.messages import (
+    AddUserToGroupResponseMessage,
     CreateGroupResponseMessage,
     GetGroupsResponseMessage,
     GroupChatMessageRecallNotificationMessage,
@@ -25,12 +26,16 @@ from src.utils.protocol.messages import (
     JoinGroupResponseMessage,
     LeaveGroupResponseMessage,
     ReceiveGroupChatMessageNotificationMessage,
+    RemoveUserFromGroupResponseMessage,
     SendGroupChatMessageAckMessage,
     UpdateGroupInfoResponseMessage,
+    UserAddedToGroupNotificationMessage,
     UserJoinedGroupNotificationMessage,
     UserLeftGroupNotificationMessage,
+    UserRemovedFromGroupNotificationMessage,
 )
 from src.utils.protocol.payloads import (
+    AddUserToGroupResponsePayload,
     CreateGroupResponsePayload,
     GetGroupsResponsePayload,
     GroupChatMessageRecallNotificationPayload,
@@ -39,10 +44,13 @@ from src.utils.protocol.payloads import (
     JoinGroupResponsePayload,
     LeaveGroupResponsePayload,
     ReceiveGroupChatMessageNotificationPayload,
+    RemoveUserFromGroupResponsePayload,
     SendGroupChatMessageAckPayload,
     UpdateGroupInfoResponsePayload,
+    UserAddedToGroupNotificationPayload,
     UserJoinedGroupNotificationPayload,
     UserLeftGroupNotificationPayload,
+    UserRemovedFromGroupNotificationPayload,
 )
 
 if TYPE_CHECKING:
@@ -608,3 +616,181 @@ class GroupChatHandler:
             self.app_state.add_or_update_group(new_group, members)
 
             logger.debug(f"Added new group to state from groups list: {group_id}")
+
+    def handle_add_user_to_group_response(
+        self, message: AddUserToGroupResponseMessage
+    ) -> None:
+        """
+        Process response to adding a user to a group.
+
+        Args:
+            message: The add user to group response message.
+        """
+        payload: AddUserToGroupResponsePayload = message.payload
+
+        if payload.success:
+            logger.info(
+                f"Successfully added user {payload.user_id} to group {payload.group_id}"
+            )
+            # No state update needed since we'll receive a USER_ADDED_TO_GROUP_NOTIFICATION
+            # that will update the state with the new member
+        else:
+            logger.error(f"Failed to add user to group: {payload.message}")
+            # Optionally set an error in the application state
+            self.app_state.set_error(
+                400, f"Failed to add user to group: {payload.message}"
+            )
+
+    def handle_remove_user_from_group_response(
+        self, message: RemoveUserFromGroupResponseMessage
+    ) -> None:
+        """
+        Process response to removing a user from a group.
+
+        Args:
+            message: The remove user from group response message.
+        """
+        payload: RemoveUserFromGroupResponsePayload = message.payload
+
+        if payload.success:
+            logger.info(
+                f"Successfully removed user {payload.user_id} from group {payload.group_id}"
+            )
+            # No state update needed since we'll receive a USER_REMOVED_FROM_GROUP_NOTIFICATION
+            # that will update the state without this member
+        else:
+            logger.error(f"Failed to remove user from group: {payload.message}")
+            # Optionally set an error in the application state
+            self.app_state.set_error(
+                400, f"Failed to remove user from group: {payload.message}"
+            )
+
+    def handle_user_added_to_group_notification(
+        self, message: UserAddedToGroupNotificationMessage
+    ) -> None:
+        """
+        Process notification about a user being added to a group.
+
+        Args:
+            message: The user added to group notification message.
+        """
+        payload: UserAddedToGroupNotificationPayload = message.payload
+
+        group_id = GroupId(payload.group_id)
+        group_data = self.app_state.get_group_chat_data(group_id)
+
+        # Check if the added user is the current user
+        auth_info = self.app_state.get_auth_info()
+        current_user_id = auth_info.get("user_id")
+        is_current_user = current_user_id == payload.added_user_id
+
+        if is_current_user and not group_data:
+            # Current user was added to a new group they don't have in their state
+            # Create a basic Group object
+            group = Group(
+                group_id=group_id,
+                group_name=payload.group_name,
+                group_description=None,  # Not available from notification
+                creator_user_id=UserId(
+                    payload.added_by_user_id
+                ),  # Assume adder is creator
+                created_at=ensure_datetime(message.timestamp),
+            )
+
+            # Add current user as a member
+            members = [
+                GroupMember(
+                    group_id=group_id,
+                    user_id=UserId(payload.added_user_id),
+                    joined_at=ensure_datetime(message.timestamp),
+                )
+            ]
+
+            # Add the group to the application state
+            self.app_state.add_or_update_group(group, members)
+            logger.info(
+                f"You were added to group '{payload.group_name}' by {payload.added_by_username}"
+            )
+        elif group_data:
+            # Group exists in state, add the new member if not already there
+            if not any(
+                m.user_id == UserId(payload.added_user_id) for m in group_data.members
+            ):
+                # Create a new member entry
+                new_member = GroupMember(
+                    group_id=group_id,
+                    user_id=UserId(payload.added_user_id),
+                    joined_at=ensure_datetime(message.timestamp),
+                )
+
+                # Add to the members list
+                updated_members = list(group_data.members)
+                updated_members.append(new_member)
+
+                # Update the group in application state
+                self.app_state.add_or_update_group(
+                    group_data.group_info, updated_members
+                )
+
+                logger.info(
+                    f"User {payload.added_username} (ID: {payload.added_user_id}) "
+                    f"was added to group {group_id} by {payload.added_by_username}"
+                )
+            else:
+                logger.debug(
+                    f"User {payload.added_user_id} already in members list for group {group_id}"
+                )
+        else:
+            logger.warning(
+                f"Received add user notification for unknown group: {group_id}"
+            )
+
+    def handle_user_removed_from_group_notification(
+        self, message: UserRemovedFromGroupNotificationMessage
+    ) -> None:
+        """
+        Process notification about a user being removed from a group.
+
+        Args:
+            message: The user removed from group notification message.
+        """
+        payload: UserRemovedFromGroupNotificationPayload = message.payload
+
+        group_id = GroupId(payload.group_id)
+        group_data = self.app_state.get_group_chat_data(group_id)
+
+        # Check if the removed user is the current user
+        auth_info = self.app_state.get_auth_info()
+        current_user_id = auth_info.get("user_id")
+        is_current_user = current_user_id == payload.removed_user_id
+
+        if is_current_user:
+            # The current user was removed from the group
+            # We could either remove the group from state or mark it as inactive
+            # For now, just log the event and keep the group data
+            logger.info(
+                f"You were removed from group '{payload.group_name}' by {payload.removed_by_username}"
+                + (f" - Reason: {payload.reason}" if payload.reason else "")
+            )
+            # Optionally mark the group as inactive or remove it
+            # self.app_state.remove_group(group_id)
+        elif group_data:
+            # Another user was removed, update the members list
+            updated_members = [
+                m
+                for m in group_data.members
+                if m.user_id != UserId(payload.removed_user_id)
+            ]
+
+            # Update the group in application state
+            self.app_state.add_or_update_group(group_data.group_info, updated_members)
+
+            logger.info(
+                f"User {payload.removed_username} (ID: {payload.removed_user_id}) "
+                f"was removed from group {group_id} by {payload.removed_by_username}"
+                + (f" - Reason: {payload.reason}" if payload.reason else "")
+            )
+        else:
+            logger.warning(
+                f"Received remove user notification for unknown group: {group_id}"
+            )
