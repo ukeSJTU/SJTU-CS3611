@@ -6,6 +6,7 @@ import time
 import streamlit as st
 
 from src.client.args import get_config_overrides, parse_streamlit_arguments
+from src.client.ui.web.pages.group_chat import group_chat_page
 from src.client.ui.web.pages.login import login_page
 from src.client.ui.web.pages.private_chat import private_chat_page
 from src.client.ui.web.pages.registration import registration_page
@@ -169,7 +170,9 @@ def main() -> None:
                     st.Page(
                         private_chat_page, title="Private Chat", icon=":material/chat:"
                     ),
-                    # TODO: add group chat page here
+                    st.Page(
+                        group_chat_page, title="Group Chat", icon=":material/group:"
+                    ),
                 ],
                 "Settings": [
                     st.Page(settings_page, title="Settings", icon=":material/settings:")
