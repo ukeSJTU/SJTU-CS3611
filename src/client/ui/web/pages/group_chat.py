@@ -1,6 +1,9 @@
+import time
+from typing import Any
+
 import streamlit as st
 
-from src.client.state import ApplicationState
+from src.client.state import ApplicationState, NotificationType
 from src.client.ui.web.components.group_card import (
     group_header_component,
     group_list_component,
@@ -8,6 +11,31 @@ from src.client.ui.web.components.group_card import (
     group_message_list_component,
 )
 from src.common.models import GroupId, UserId
+
+
+def initialize_group_data(app_state: ApplicationState) -> None:
+    """
+    Initialize group data by setting up notification listeners.
+
+    Args:
+        app_state: Application state instance
+    """
+    # Add groups_loader callback function if not already set
+    if "all_groups_loaded" not in st.session_state:
+        st.session_state.all_groups_loaded = False
+        st.session_state.available_groups = []
+
+        # Add a notification listener for all groups
+        def groups_updated_callback(
+            notification_type: NotificationType, data: Any
+        ) -> None:
+            if notification_type == NotificationType.ALL_GROUPS_UPDATED:
+                st.session_state.available_groups = data
+                st.session_state.all_groups_loaded = True
+
+        # Save the callback reference to remove it later if needed
+        st.session_state.groups_callback = groups_updated_callback
+        app_state.add_notification_listener(groups_updated_callback)
 
 
 def group_chat_page() -> None:
@@ -26,6 +54,9 @@ def group_chat_page() -> None:
         st.error("Please log in first")
         return
 
+    # Initialize notification listeners for groups data
+    initialize_group_data(app_state)
+
     # Get current user information for message display and identification
     auth_info = app_state.get_auth_info()
     current_user_id = UserId(auth_info["user_id"])  # type: ignore
@@ -34,28 +65,26 @@ def group_chat_page() -> None:
     if "selected_group_id" not in st.session_state:
         st.session_state.selected_group_id = None
 
-    # Initialize state for all groups
-    if "all_groups" not in st.session_state:
-        st.session_state.all_groups = []
+    # Get client core instance
+    client_core = st.session_state.get("client_core")
 
     # Sidebar for group list
     with st.sidebar:
         # Add a refresh button for groups
-        client_core = st.session_state.get("client_core")
         col1, col2 = st.columns([3, 1])
         with col1:
             st.subheader("👥 My Groups")
         with col2:
             if st.button("Refresh", key="refresh_groups"):
                 if client_core:
+                    # Reset loaded flag
+                    st.session_state.all_groups_loaded = False
                     # Get user's groups
                     client_core.get_groups()
-                    # Get all groups
+                    # Get all available groups
                     client_core.get_groups(get_all=True)
                     st.success("Refreshing groups...")
                     # Sleep briefly to allow time for the response
-                    import time
-
                     time.sleep(0.5)
                     st.rerun()
 
@@ -88,39 +117,44 @@ def group_chat_page() -> None:
         st.divider()
         st.subheader("🌐 Available Groups")
 
-        # Fetch all groups from the server if not already loaded
-        if not st.session_state.all_groups and client_core:
+        # Initial load of all available groups if needed
+        # This runs only once when the app starts and client_core exists
+        if client_core and not st.session_state.all_groups_loaded:
+            # Request the list from the server (will be delivered via notification)
             client_core.get_groups(get_all=True)
+            with st.spinner("Loading available groups..."):
+                time.sleep(0.1)  # Small delay to allow server response
 
         # Get all user group IDs for filtering
         user_group_ids = {group.group_info.group_id for group in user_groups}
 
-        # Display available groups (groups the user is not a member of)
+        # Display available groups from application state
+        # The state is updated via notifications when the server responds
         available_groups = []
-        for group in st.session_state.all_groups:
-            if group.group_id not in user_group_ids:
+        for group in st.session_state.available_groups:
+            if group["group_id"] not in user_group_ids:
                 available_groups.append(group)
 
         if available_groups:
             for group in available_groups:
                 col1, col2 = st.columns([3, 1])
                 with col1:
-                    st.write(f"**{group.group_name}**")
-                    if group.group_description:
-                        st.write(group.group_description)
+                    st.write(f"**{group['group_name']}**")
+                    if group.get("group_description"):
+                        st.write(group["group_description"])
                 with col2:
-                    if st.button("Join", key=f"join_{group.group_id}"):
+                    if st.button("Join", key=f"join_{group['group_id']}"):
                         if client_core:
-                            success = client_core.join_group(GroupId(group.group_id))
+                            success = client_core.join_group(GroupId(group["group_id"]))
                             if success:
-                                st.success(f"Joining {group.group_name}...")
+                                st.success(f"Joining {group['group_name']}...")
                                 # Sleep briefly to allow time for the response
-                                import time
-
                                 time.sleep(0.5)
                                 st.rerun()
                             else:
                                 st.error("Failed to join group")
+        elif not st.session_state.all_groups_loaded:
+            st.info("Loading available groups...")
         else:
             st.info("No additional groups available to join")
 
@@ -135,7 +169,6 @@ def group_chat_page() -> None:
             submit_button = st.form_submit_button("Create Group")
 
             if submit_button and group_name:
-                client_core = st.session_state.get("client_core")
                 if client_core:
                     try:
                         success = client_core.create_group(
@@ -143,6 +176,10 @@ def group_chat_page() -> None:
                         )
                         if success:
                             st.success(f"Group '{group_name}' created successfully!")
+                            # Request refreshed group lists
+                            client_core.get_groups()
+                            client_core.get_groups(get_all=True)
+                            time.sleep(0.5)
                             st.rerun()
                         else:
                             st.error("Failed to create group, please try again")
