@@ -3,13 +3,13 @@ from typing import Callable, Dict, List, Optional
 
 import streamlit as st
 
-from src.client.state import ConversationId, ConversationMetadata
+from src.client.state import ConversationMetadata, PrivateChatID
 from src.client.ui.web.components.user_card import render_user_status_indicator
 from src.common.models import PrivateChatMessage, UserId, UserStatusInfo
 
 
 def format_message_time(timestamp: datetime) -> str:
-    """格式化消息时间"""
+    """Format message timestamp"""
     now = datetime.now()
     diff = now - timestamp
 
@@ -19,11 +19,11 @@ def format_message_time(timestamp: datetime) -> str:
         return timestamp.strftime("%H:%M")
     else:
         minutes = diff.seconds // 60
-        return f"{minutes}分钟前" if minutes > 0 else "刚刚"
+        return f"{minutes} min ago" if minutes > 0 else "just now"
 
 
 def truncate_message(content: str, max_length: int = 30) -> str:
-    """截断消息内容"""
+    """Truncate message content"""
     if len(content) <= max_length:
         return content
     return content[:max_length] + "..."
@@ -32,26 +32,26 @@ def truncate_message(content: str, max_length: int = 30) -> str:
 def conversation_list_component(
     conversations: List[ConversationMetadata],
     user_statuses: Dict[UserId, UserStatusInfo],
-    on_conversation_select: Optional[Callable[[ConversationId], None]] = None,
-    selected_conversation_id: Optional[ConversationId] = None,
-) -> Optional[ConversationId]:
+    on_conversation_select: Optional[Callable[[PrivateChatID], None]] = None,
+    selected_conversation_id: Optional[PrivateChatID] = None,
+) -> Optional[PrivateChatID]:
     """
-    对话列表组件
+    Conversation list component
 
     Args:
-        conversations: 对话元数据列表
-        user_statuses: 用户状态字典
-        on_conversation_select: 对话选择回调函数
-        selected_conversation_id: 当前选中的对话ID
+        conversations: List of conversation metadata
+        user_statuses: Dictionary of user statuses
+        on_conversation_select: Callback function for conversation selection
+        selected_conversation_id: Currently selected conversation ID
 
     Returns:
-        选中的对话ID
+        Selected conversation ID
     """
     if not conversations:
-        st.info("暂无对话")
+        st.info("No conversations yet")
         return None
 
-    # 按最后消息时间排序
+    # Sort by last message time
     sorted_conversations = sorted(
         conversations,
         key=lambda c: c.last_message_timestamp or datetime.min,
@@ -61,16 +61,16 @@ def conversation_list_component(
     selected_conversation = None
 
     for conv in sorted_conversations:
-        # 获取对话伙伴信息
+        # Get peer information
         peer_info = user_statuses.get(conv.peer_user_id)
-        peer_name = peer_info.username if peer_info else f"用户 {conv.peer_user_id}"
+        peer_name = peer_info.username if peer_info else f"User {conv.peer_user_id}"
 
-        # 创建对话项容器
+        # Create conversation container
         with st.container():
-            # 判断是否被选中
+            # Check if selected
             is_selected = selected_conversation_id == conv.conversation_id
 
-            # 创建对话按钮
+            # Create conversation button
             button_label = f"💬 {peer_name}"
             if conv.unread_message_count > 0:
                 button_label += f" ({conv.unread_message_count})"
@@ -87,7 +87,7 @@ def conversation_list_component(
                 if on_conversation_select:
                     on_conversation_select(conv.conversation_id)
 
-            # 显示最后消息预览
+            # Show last message preview
             if conv.last_message:
                 col1, col2 = st.columns([3, 1])
 
@@ -100,7 +100,7 @@ def conversation_list_component(
                         time_str = format_message_time(conv.last_message_timestamp)
                         st.caption(time_str)
 
-            # 分隔线
+            # Divider
             st.divider()
 
     return selected_conversation
@@ -111,17 +111,17 @@ def conversation_header_component(
     user_statuses: Dict[UserId, UserStatusInfo],
 ) -> None:
     """
-    对话头部组件
+    Conversation header component
 
     Args:
-        conversation_metadata: 对话元数据
-        user_statuses: 用户状态字典
+        conversation_metadata: Conversation metadata
+        user_statuses: Dictionary of user statuses
     """
     peer_info = user_statuses.get(conversation_metadata.peer_user_id)
     peer_name = (
         peer_info.username
         if peer_info
-        else f"用户 {conversation_metadata.peer_user_id}"
+        else f"User {conversation_metadata.peer_user_id}"
     )
 
     col1, col2, col3 = st.columns([2, 1, 1])
@@ -135,14 +135,14 @@ def conversation_header_component(
             st.write(f"{status_indicator} {peer_info.status.value}")
 
     with col3:
-        # 对话类型指示器
+        # Conversation type indicator
         type_indicator = (
             "🔒" if conversation_metadata.conversation_type == "e2ee" else "📝"
         )
         type_text = (
-            "端到端加密"
+            "End-to-End Encrypted"
             if conversation_metadata.conversation_type == "e2ee"
-            else "明文"
+            else "Plaintext"
         )
         st.write(f"{type_indicator} {type_text}")
 
@@ -153,35 +153,35 @@ def message_list_component(
     user_statuses: Dict[UserId, UserStatusInfo],
 ) -> None:
     """
-    消息列表组件
+    Message list component
 
     Args:
-        messages: 消息列表
-        current_user_id: 当前用户ID
-        user_statuses: 用户状态字典
+        messages: List of messages
+        current_user_id: Current user ID
+        user_statuses: Dictionary of user statuses
     """
     if not messages:
-        st.info("暂无消息")
+        st.info("No messages yet")
         return
 
-    # 创建消息容器
+    # Create message container
     message_container = st.container()
 
     with message_container:
         for message in messages:
             is_sent = message.sender_user_id == current_user_id
 
-            # 获取发送者信息
+            # Get sender information
             sender_info = user_statuses.get(message.sender_user_id)
             sender_name = (
                 sender_info.username
                 if sender_info
-                else f"用户 {message.sender_user_id}"
+                else f"User {message.sender_user_id}"
             )
 
-            # 创建消息气泡
+            # Create message bubble
             if is_sent:
-                # 发送的消息 - 右对齐
+                # Sent message - right aligned
                 col1, col2 = st.columns([1, 2])
                 with col2:
                     with st.container():
@@ -195,14 +195,14 @@ def message_list_component(
                                 margin: 5px 0;
                                 text-align: right;
                             ">
-                                {message.content}
+                                {message.content.body}
                             </div>
                             """,
                             unsafe_allow_html=True,
                         )
-                        st.caption(f"你 • {format_message_time(message.created_at)}")
+                        st.caption(f"You • {format_message_time(message.created_at)}")
             else:
-                # 接收的消息 - 左对齐
+                # Received message - left aligned
                 col1, col2 = st.columns([2, 1])
                 with col1:
                     with st.container():
@@ -215,7 +215,7 @@ def message_list_component(
                                 border-radius: 10px;
                                 margin: 5px 0;
                             ">
-                                {message.content}
+                                {message.content.body}
                             </div>
                             """,
                             unsafe_allow_html=True,
@@ -226,25 +226,25 @@ def message_list_component(
 
 
 def message_input_component(
-    on_send_message: Callable[[str], None], placeholder: str = "输入消息..."
+    on_send_message: Callable[[str], None], placeholder: str = "Type a message..."
 ) -> None:
     """
-    消息输入组件
+    Message input component
 
     Args:
-        on_send_message: 发送消息回调函数
-        placeholder: 输入框占位符
+        on_send_message: Callback function for sending messages
+        placeholder: Input placeholder text
     """
     with st.form("message_form", clear_on_submit=True):
         col1, col2 = st.columns([4, 1])
 
         with col1:
             message_text = st.text_input(
-                "消息", placeholder=placeholder, label_visibility="collapsed"
+                "Message", placeholder=placeholder, label_visibility="collapsed"
             )
 
         with col2:
-            send_button = st.form_submit_button("发送", use_container_width=True)
+            send_button = st.form_submit_button("Send", use_container_width=True)
 
         if send_button and message_text.strip():
             on_send_message(message_text.strip())
