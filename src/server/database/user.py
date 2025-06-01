@@ -261,3 +261,40 @@ async def get_users_by_ids(db: aiosqlite.Connection, user_ids: List[str]) -> Lis
     except Exception as e:
         logger.error(f"Error retrieving multiple users: {str(e)}")
         return []
+
+
+async def get_all_users(db: aiosqlite.Connection) -> List[User]:
+    """
+    Retrieve all users from the database.
+
+    Args:
+        db: Database connection
+
+    Returns:
+        List of User objects for all registered users
+    """
+    try:
+        query = """
+            SELECT id, user_id, username, hashed_password, b64_identity_public_key, created_at, last_login_at 
+            FROM users
+        """
+
+        async with db.execute(query) as cursor:
+            rows = await cursor.fetchall()
+            users = []
+            for row in rows:
+                users.append(
+                    User(
+                        id=row[0],
+                        user_id=UserId(row[1]),
+                        username=row[2],
+                        hashed_password=row[3],
+                        b64_identity_public_key=row[4],
+                        created_at=row[5],
+                        last_login_at=row[6],
+                    )
+                )
+            return users
+    except Exception as e:
+        logger.error(f"Error retrieving all users: {str(e)}")
+        return []
