@@ -44,6 +44,7 @@ DEFAULT_MAX_MESSAGE_SIZE = 1024 * 1024  # 1MB
 # --- Constants for polling ---
 POLL_INTERVAL = 0.3  # Seconds to wait between polls
 OPERATION_TIMEOUT_SECONDS = 30  # Seconds before an operation times out
+DEFAULT_STREAMLIT_THEME = "solarized_light"
 
 #########################
 # Encryption configuration #

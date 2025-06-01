@@ -101,6 +101,26 @@ def create_streamlit_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def create_tkinter_parser() -> argparse.ArgumentParser:
+    """
+    Create argument parser specifically for Tkinter interface.
+
+    Returns:
+        ArgumentParser: Tkinter-specific argument parser.
+    """
+    parser = create_base_parser("Whisper Tkinter Client")
+
+    # TODO: add theme choice argument
+    parser.add_argument(
+        "--theme",
+        type=str,
+        default="solarized_light",
+        help="Theme for Tkinter UI",
+    )
+
+    return parser
+
+
 def get_config_overrides(args: argparse.Namespace) -> Dict[str, Any]:
     """
     Extract configuration overrides from parsed arguments.
@@ -138,4 +158,10 @@ def parse_cli_arguments() -> argparse.Namespace:
 def parse_streamlit_arguments() -> argparse.Namespace:
     """Parse arguments for Streamlit interface."""
     parser = create_streamlit_parser()
+    return parser.parse_args()
+
+
+def parse_tkinter_arguments() -> argparse.Namespace:
+    """Parse arguments for Tkinter interface."""
+    parser = create_tkinter_parser()
     return parser.parse_args()
