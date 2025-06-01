@@ -19,11 +19,13 @@ from .auth_handlers import (
 )
 from .base import HandlerContext
 from .group_chat import (
+    handle_add_user_to_group_request,
     handle_create_group_request,
     handle_get_groups_request,
     handle_join_group_request,
     handle_leave_group_request,
     handle_recall_group_chat_message_request,
+    handle_remove_user_from_group_request,
     handle_send_group_chat_message_request,
     handle_update_group_info_request,
 )
@@ -71,6 +73,8 @@ MESSAGE_HANDLER_MAP: Dict[
     MessageType.GET_GROUPS_REQUEST: handle_get_groups_request,
     MessageType.SEND_GROUP_CHAT_MESSAGE_REQUEST: handle_send_group_chat_message_request,
     MessageType.RECALL_GROUP_CHAT_MESSAGE_REQUEST: handle_recall_group_chat_message_request,
+    MessageType.ADD_USER_TO_GROUP_REQUEST: handle_add_user_to_group_request,
+    MessageType.REMOVE_USER_FROM_GROUP_REQUEST: handle_remove_user_from_group_request,
 }
 
 # Export all handlers and context for external use

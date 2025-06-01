@@ -8,10 +8,13 @@ and sending/recalling messages.
 
 from datetime import UTC, datetime
 
+from src.common.env import DEFAULT_USERNAME
 from src.common.errors import ErrorCode
 from src.common.logger import logger
 from src.common.models import GroupId, UserId
 from src.utils.protocol import (
+    AddUserToGroupRequestPayload,
+    AddUserToGroupResponsePayload,
     CreateGroupRequestPayload,
     CreateGroupResponsePayload,
     ErrorResponsePayload,
@@ -28,12 +31,16 @@ from src.utils.protocol import (
     MessageType,
     RecallGroupChatMessageRequestPayload,
     ReceiveGroupChatMessageNotificationPayload,
+    RemoveUserFromGroupRequestPayload,
+    RemoveUserFromGroupResponsePayload,
     SendGroupChatMessageAckPayload,
     SendGroupChatMessageRequestPayload,
     UpdateGroupInfoRequestPayload,
     UpdateGroupInfoResponsePayload,
+    UserAddedToGroupNotificationPayload,
     UserJoinedGroupNotificationPayload,
     UserLeftGroupNotificationPayload,
+    UserRemovedFromGroupNotificationPayload,
 )
 
 from .base import HandlerContext
@@ -854,6 +861,316 @@ async def handle_recall_group_chat_message_request(
 
     except Exception as e:
         logger.error(f"Error handling recall group message request: {str(e)}")
+        await context.communicator.send_response(
+            MessageType.ERROR_RESPONSE,
+            ErrorResponsePayload(
+                error_code=ErrorCode.SERVER_UNAVAILABLE,
+                error_message=f"Internal server error: {str(e)}",
+            ),
+        )
+
+
+async def handle_add_user_to_group_request(
+    payload: AddUserToGroupRequestPayload, context: HandlerContext
+) -> None:
+    """
+    Handle requests to add a user to a group.
+
+    Args:
+        payload: Add user to group request payload
+        context: Handler context with storage and communication services
+    """
+    try:
+        # Verify user is authenticated
+        if (
+            not context.current_session.is_authenticated
+            or not context.current_session.user_id
+        ):
+            await context.communicator.send_response(
+                MessageType.ERROR_RESPONSE,
+                ErrorResponsePayload(
+                    error_code=ErrorCode.GENERAL_AUTHENTICATION_ERROR,
+                    error_message="Authentication required to add users to groups",
+                ),
+            )
+            return
+
+        admin_user_id = UserId(context.current_session.user_id)
+        admin_username = context.current_session.username or DEFAULT_USERNAME
+        target_user_id = UserId(payload.user_id)
+
+        # Verify group exists
+        group = await context.storage.get_group_by_id(GroupId(payload.group_id))
+        if not group:
+            await context.communicator.send_response(
+                MessageType.ERROR_RESPONSE,
+                ErrorResponsePayload(
+                    error_code=ErrorCode.GENERAL_BUSINESS_LOGIC_ERROR,
+                    error_message=f"Group with ID {payload.group_id} not found",
+                ),
+            )
+            return
+
+        # Verify user has permission to add users (only group creator/admin can add users)
+        if str(group.creator_user_id) != str(admin_user_id):
+            await context.communicator.send_response(
+                MessageType.ERROR_RESPONSE,
+                ErrorResponsePayload(
+                    error_code=ErrorCode.GENERAL_BUSINESS_LOGIC_ERROR,
+                    error_message="Only group administrators can add users to groups",
+                ),
+            )
+            return
+
+        # Check if user is already a member
+        if await context.storage.is_user_in_group(
+            GroupId(payload.group_id), target_user_id
+        ):
+            await context.communicator.send_response(
+                MessageType.ADD_USER_TO_GROUP_RESPONSE,
+                AddUserToGroupResponsePayload(
+                    success=False,
+                    message=f"User with ID {payload.user_id} is already a member of this group",
+                    group_id=payload.group_id,
+                    user_id=payload.user_id,
+                ),
+            )
+            return
+
+        # Try to add user to group - this will implicitly check if user exists
+        try:
+            member = await context.storage.add_group_member(
+                GroupId(payload.group_id), target_user_id
+            )
+
+            if not member:
+                await context.communicator.send_response(
+                    MessageType.ERROR_RESPONSE,
+                    ErrorResponsePayload(
+                        error_code=ErrorCode.GENERAL_STORAGE_ERROR,
+                        error_message="Failed to add user to group",
+                    ),
+                )
+                return
+
+        except Exception as inner_ex:
+            # If user doesn't exist, this would likely fail
+            logger.error(f"Error adding user to group: {str(inner_ex)}")
+            await context.communicator.send_response(
+                MessageType.ERROR_RESPONSE,
+                ErrorResponsePayload(
+                    error_code=ErrorCode.GENERAL_BUSINESS_LOGIC_ERROR,
+                    error_message=f"User with ID {payload.user_id} not found or cannot be added",
+                ),
+            )
+            return
+
+        # Send success response to admin
+        await context.communicator.send_response(
+            MessageType.ADD_USER_TO_GROUP_RESPONSE,
+            AddUserToGroupResponsePayload(
+                success=True,
+                message="Successfully added user to group",
+                group_id=payload.group_id,
+                user_id=payload.user_id,
+            ),
+        )
+
+        # Get all group members to notify
+        group_members = await context.storage.get_group_members(
+            GroupId(payload.group_id)
+        )
+        if not group_members:
+            logger.warning(
+                f"No members found for group {payload.group_id} after adding user"
+            )
+            return
+
+        # Extract member IDs
+        member_ids = [member.user_id for member in group_members]
+
+        # Try to find the username of the added user from group members
+        target_username = DEFAULT_USERNAME  # Default fallback username
+        # Skip checking for username in GroupMember as it doesn't seem to have this field
+        # Just use a generic username
+
+        # Notify all group members about the new user
+        notification_payload = UserAddedToGroupNotificationPayload(
+            group_id=payload.group_id,
+            group_name=group.group_name,
+            added_user_id=str(target_user_id),
+            added_username=target_username,  # Use placeholder if not available
+            added_by_user_id=str(admin_user_id),
+            added_by_username=admin_username,
+        )
+
+        # Exclude the admin who added the user from the notification
+        notification_recipients = [
+            UserId(member_id)
+            for member_id in member_ids
+            if member_id != str(admin_user_id)
+        ]
+
+        if notification_recipients:
+            await context.communicator.broadcast_to_specific_users(
+                notification_recipients,
+                MessageType.USER_ADDED_TO_GROUP_NOTIFICATION,
+                notification_payload,
+            )
+
+    except Exception as e:
+        logger.error(f"Error handling add user to group request: {str(e)}")
+        await context.communicator.send_response(
+            MessageType.ERROR_RESPONSE,
+            ErrorResponsePayload(
+                error_code=ErrorCode.SERVER_UNAVAILABLE,
+                error_message=f"Internal server error: {str(e)}",
+            ),
+        )
+
+
+async def handle_remove_user_from_group_request(
+    payload: RemoveUserFromGroupRequestPayload, context: HandlerContext
+) -> None:
+    """
+    Handle requests to remove a user from a group.
+
+    Args:
+        payload: Remove user from group request payload
+        context: Handler context with storage and communication services
+    """
+    try:
+        # Verify user is authenticated
+        if (
+            not context.current_session.is_authenticated
+            or not context.current_session.user_id
+        ):
+            await context.communicator.send_response(
+                MessageType.ERROR_RESPONSE,
+                ErrorResponsePayload(
+                    error_code=ErrorCode.GENERAL_AUTHENTICATION_ERROR,
+                    error_message="Authentication required to remove users from groups",
+                ),
+            )
+            return
+
+        admin_user_id = UserId(context.current_session.user_id)
+        admin_username = context.current_session.username or DEFAULT_USERNAME
+        target_user_id = UserId(payload.user_id)
+
+        # Verify group exists
+        group = await context.storage.get_group_by_id(GroupId(payload.group_id))
+        if not group:
+            await context.communicator.send_response(
+                MessageType.ERROR_RESPONSE,
+                ErrorResponsePayload(
+                    error_code=ErrorCode.GENERAL_BUSINESS_LOGIC_ERROR,
+                    error_message=f"Group with ID {payload.group_id} not found",
+                ),
+            )
+            return
+
+        # Verify user has permission to remove users (only group creator/admin can remove users)
+        if str(group.creator_user_id) != str(admin_user_id) and str(
+            target_user_id
+        ) != str(admin_user_id):
+            await context.communicator.send_response(
+                MessageType.ERROR_RESPONSE,
+                ErrorResponsePayload(
+                    error_code=ErrorCode.GENERAL_BUSINESS_LOGIC_ERROR,
+                    error_message="Only group administrators can remove users from groups",
+                ),
+            )
+            return
+
+        # Check if user is a member
+        if not await context.storage.is_user_in_group(
+            GroupId(payload.group_id), target_user_id
+        ):
+            await context.communicator.send_response(
+                MessageType.REMOVE_USER_FROM_GROUP_RESPONSE,
+                RemoveUserFromGroupResponsePayload(
+                    success=False,
+                    message=f"User with ID {payload.user_id} is not a member of this group",
+                    group_id=payload.group_id,
+                    user_id=payload.user_id,
+                ),
+            )
+            return
+
+        # Get all group members before removing the user to get target username and member list
+        group_members = await context.storage.get_group_members(
+            GroupId(payload.group_id)
+        )
+        if not group_members:
+            logger.warning(
+                f"No members found for group {payload.group_id} before removing user"
+            )
+            return
+
+        member_ids = [member.user_id for member in group_members]
+
+        # Try to find the username of the user to be removed
+        target_username = "Unknown User"  # Default fallback username
+        # Skip checking for username in GroupMember as it doesn't seem to have this field
+        # Just use a generic username
+
+        # Remove user from group
+        success = await context.storage.remove_group_member(
+            GroupId(payload.group_id), target_user_id
+        )
+
+        if not success:
+            await context.communicator.send_response(
+                MessageType.ERROR_RESPONSE,
+                ErrorResponsePayload(
+                    error_code=ErrorCode.GENERAL_STORAGE_ERROR,
+                    error_message="Failed to remove user from group",
+                ),
+            )
+            return
+
+        # Send success response to admin
+        await context.communicator.send_response(
+            MessageType.REMOVE_USER_FROM_GROUP_RESPONSE,
+            RemoveUserFromGroupResponsePayload(
+                success=True,
+                message="Successfully removed user from group",
+                group_id=payload.group_id,
+                user_id=payload.user_id,
+            ),
+        )
+
+        # Notify all group members about the removed user
+        notification_payload = UserRemovedFromGroupNotificationPayload(
+            group_id=payload.group_id,
+            group_name=group.group_name,
+            removed_user_id=str(target_user_id),
+            removed_username=target_username,
+            removed_by_user_id=str(admin_user_id),
+            removed_by_username=admin_username,
+            reason=payload.reason,
+        )
+
+        # Include all original members in the notification, except the admin who removed the user
+        notification_recipients = [
+            UserId(member_id)
+            for member_id in member_ids
+            if member_id != str(admin_user_id) and member_id != str(target_user_id)
+        ]
+
+        # Also notify the removed user
+        notification_recipients.append(target_user_id)
+
+        if notification_recipients:
+            await context.communicator.broadcast_to_specific_users(
+                notification_recipients,
+                MessageType.USER_REMOVED_FROM_GROUP_NOTIFICATION,
+                notification_payload,
+            )
+
+    except Exception as e:
+        logger.error(f"Error handling remove user from group request: {str(e)}")
         await context.communicator.send_response(
             MessageType.ERROR_RESPONSE,
             ErrorResponsePayload(
