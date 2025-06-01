@@ -1,0 +1,170 @@
+"""
+Base stress test scenario definition.
+
+This module defines the base class for all stress test scenarios,
+using the Template Method pattern.
+"""
+
+import argparse
+import asyncio
+import time
+from abc import ABC, abstractmethod
+from typing import Any, Dict, List
+
+from scripts.stress.stats_collector import StatsCollector
+from src.client.core.client import ClientCore
+from src.client.state import ApplicationState
+from src.common.config import ClientConfig
+from src.common.logger import logger
+
+
+class StressTestScenario(ABC):
+    """
+    Base class for all stress test scenarios.
+
+    Implements the Template Method pattern for stress tests with phases for
+    setup, execution, and teardown.
+    """
+
+    def __init__(
+        self,
+        scenario_name: str,
+        client_config: ClientConfig,
+        common_args: argparse.Namespace,
+    ) -> None:
+        """
+        Initialize the stress test scenario.
+
+        Args:
+            scenario_name: Name of the scenario
+            client_config: Client configuration
+            common_args: Common command line arguments
+        """
+        self.scenario_name = scenario_name
+        self.client_config = client_config
+        self.common_args = common_args
+        self.stats_collector = StatsCollector()
+        self.active_clients: List[ClientCore] = []
+
+    async def setup(self) -> None:
+        """
+        Set up the test environment.
+
+        This is the preparation phase that:
+        - Initializes the test database (if needed)
+        - Registers test users and fills mock data
+        """
+        logger.info(f"[{self.scenario_name}] Setting up scenario...")
+        await self._setup_scenario_specific_data()
+
+    @abstractmethod
+    async def _setup_scenario_specific_data(self) -> None:
+        """
+        Set up data specific to this scenario.
+
+        This method should be implemented by concrete scenarios.
+        """
+        pass
+
+    async def run_test_logic(self) -> None:
+        """
+        Run the core test logic.
+
+        This method:
+        - Starts concurrent client connections
+        - Executes operations
+        - Records metrics through StatsCollector
+        """
+        logger.info(f"[{self.scenario_name}] Running test logic...")
+
+        client_tasks = []
+        for i in range(self.common_args.num_clients):
+            client_tasks.append(self._run_single_client_simulation(i))
+
+        await asyncio.gather(*client_tasks)
+
+    @abstractmethod
+    async def _run_single_client_simulation(self, client_id: int) -> None:
+        """
+        Define behavior for a single simulated client.
+
+        Each concrete scenario (like concurrent login, message sending) will
+        implement this method with specific behavior.
+
+        Args:
+            client_id: ID of the simulated client
+        """
+        pass
+
+    async def create_client(self) -> ClientCore:
+        """
+        Create and configure a ClientCore instance.
+
+        Returns:
+            Configured ClientCore instance
+        """
+        app_state = ApplicationState()
+        client = ClientCore(self.client_config, app_state)
+        self.active_clients.append(client)
+        return client
+
+    async def teardown(self) -> None:
+        """
+        Clean up after test execution.
+
+        This method:
+        - Closes all client connections
+        - Optionally cleans up test database data
+        """
+        logger.info(f"[{self.scenario_name}] Tearing down scenario...")
+        for client_core in self.active_clients:
+            if client_core.is_connected:
+                client_core.disconnect()
+        self.active_clients.clear()
+        await self._teardown_scenario_specific_data()
+
+    @abstractmethod
+    async def _teardown_scenario_specific_data(self) -> None:
+        """
+        Clean up data specific to this scenario.
+
+        This method should be implemented by concrete scenarios.
+        """
+        pass
+
+    def generate_report(self) -> Dict[str, Any]:
+        """
+        Generate a test report.
+
+        Gets data from StatsCollector, calculates statistics, and
+        creates a report.
+
+        Returns:
+            Dictionary containing test report data
+        """
+        logger.info(f"[{self.scenario_name}] Generating report...")
+        return self.stats_collector.get_summary()
+
+    async def execute(self) -> Dict[str, Any]:
+        """
+        Execute the complete test flow.
+
+        This is the Template Method that defines the execution sequence:
+        1. Setup
+        2. Run test logic
+        3. Teardown
+        4. Generate report
+
+        Returns:
+            Dictionary containing test results and metrics
+        """
+        await self.setup()
+        start_time = time.monotonic()
+        await self.run_test_logic()
+        end_time = time.monotonic()
+        await self.teardown()
+
+        report = self.generate_report()
+        report["total_scenario_duration_sec"] = end_time - start_time
+        report["scenario_name"] = self.scenario_name
+        return report
