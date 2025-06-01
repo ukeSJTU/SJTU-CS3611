@@ -34,11 +34,33 @@ def group_chat_page() -> None:
     if "selected_group_id" not in st.session_state:
         st.session_state.selected_group_id = None
 
+    # Initialize state for all groups
+    if "all_groups" not in st.session_state:
+        st.session_state.all_groups = []
+
     # Sidebar for group list
     with st.sidebar:
-        # Group list section
-        st.subheader("👥 Groups")
-        groups = app_state.get_all_group_chats_data()
+        # Add a refresh button for groups
+        client_core = st.session_state.get("client_core")
+        col1, col2 = st.columns([3, 1])
+        with col1:
+            st.subheader("👥 My Groups")
+        with col2:
+            if st.button("Refresh", key="refresh_groups"):
+                if client_core:
+                    # Get user's groups
+                    client_core.get_groups()
+                    # Get all groups
+                    client_core.get_groups(get_all=True)
+                    st.success("Refreshing groups...")
+                    # Sleep briefly to allow time for the response
+                    import time
+
+                    time.sleep(0.5)
+                    st.rerun()
+
+        # Get user's groups and all groups
+        user_groups = app_state.get_all_group_chats_data()
         user_statuses = app_state.get_user_statuses()
 
         def on_group_select(group_id: GroupId):
@@ -51,8 +73,9 @@ def group_chat_page() -> None:
             st.session_state.selected_group_id = group_id
             st.rerun()
 
+        # Display user's groups
         selected_group = group_list_component(
-            groups=groups,
+            groups=user_groups,
             user_statuses=user_statuses,
             on_group_select=on_group_select,
             selected_group_id=st.session_state.selected_group_id,
@@ -60,6 +83,46 @@ def group_chat_page() -> None:
 
         if selected_group:
             st.session_state.selected_group_id = selected_group
+
+        # Display available groups (that the user is not a member of)
+        st.divider()
+        st.subheader("🌐 Available Groups")
+
+        # Fetch all groups from the server if not already loaded
+        if not st.session_state.all_groups and client_core:
+            client_core.get_groups(get_all=True)
+
+        # Get all user group IDs for filtering
+        user_group_ids = {group.group_info.group_id for group in user_groups}
+
+        # Display available groups (groups the user is not a member of)
+        available_groups = []
+        for group in st.session_state.all_groups:
+            if group.group_id not in user_group_ids:
+                available_groups.append(group)
+
+        if available_groups:
+            for group in available_groups:
+                col1, col2 = st.columns([3, 1])
+                with col1:
+                    st.write(f"**{group.group_name}**")
+                    if group.group_description:
+                        st.write(group.group_description)
+                with col2:
+                    if st.button("Join", key=f"join_{group.group_id}"):
+                        if client_core:
+                            success = client_core.join_group(GroupId(group.group_id))
+                            if success:
+                                st.success(f"Joining {group.group_name}...")
+                                # Sleep briefly to allow time for the response
+                                import time
+
+                                time.sleep(0.5)
+                                st.rerun()
+                            else:
+                                st.error("Failed to join group")
+        else:
+            st.info("No additional groups available to join")
 
         # Add a button to create a new group
         st.divider()
@@ -219,14 +282,18 @@ def group_chat_page() -> None:
         col1, col2, col3 = st.columns(3)
 
         with col1:
-            st.metric("Total Groups", len(groups))
+            st.metric("Total Groups", len(app_state.get_all_group_chats_data()))
 
         with col2:
             # Count total members across all groups
-            total_members = sum(len(group.members) for group in groups)
+            total_members = sum(
+                len(group.members) for group in app_state.get_all_group_chats_data()
+            )
             st.metric("Total Members", total_members)
 
         with col3:
             # Calculate total message count across all groups
-            total_messages = sum(len(group.messages) for group in groups)
+            total_messages = sum(
+                len(group.messages) for group in app_state.get_all_group_chats_data()
+            )
             st.metric("Total Messages", total_messages)
