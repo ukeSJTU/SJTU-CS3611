@@ -1,6 +1,6 @@
 import uuid
 from datetime import UTC, datetime
-from typing import Optional
+from typing import Optional, cast
 
 from src.client.core.connection import ConnectionManager
 from src.client.state import ApplicationState
@@ -8,21 +8,26 @@ from src.common.logger import logger
 from src.common.models import GroupChatMessage, GroupChatMessageStatus, GroupId, UserId
 from src.utils.protocol.enums import MessageType
 from src.utils.protocol.messages import (
+    AddUserToGroupRequestMessage,
     CreateGroupRequestMessage,
     GetGroupsRequestMessage,
     JoinGroupRequestMessage,
     LeaveGroupRequestMessage,
+    RemoveUserFromGroupRequestMessage,
     SendGroupChatMessageRequestMessage,
     UpdateGroupInfoRequestMessage,
 )
 from src.utils.protocol.payloads import (
+    AddUserToGroupRequestPayload,
     CreateGroupRequestPayload,
     GetGroupsRequestPayload,
     JoinGroupRequestPayload,
     LeaveGroupRequestPayload,
+    RemoveUserFromGroupRequestPayload,
     SendGroupChatMessageRequestPayload,
     UpdateGroupInfoRequestPayload,
 )
+from src.utils.protocol.unions import AnyMessage
 
 from .base_services import BaseService
 
@@ -406,11 +411,45 @@ class GroupChatService(BaseService):
         Returns:
             bool: True if request was sent successfully
         """
-        # TODO: Implement when server supports this functionality
-        logger.warning(
-            "GroupChatService: add_user_to_group not yet implemented on server"
-        )
-        return False
+        if not self.is_connected:
+            logger.error(
+                "GroupChatService: Cannot add user to group - not connected to server"
+            )
+            return False
+
+        if not self._app_state.is_authenticated():
+            logger.error(
+                "GroupChatService: Cannot add user to group - user not authenticated"
+            )
+            return False
+
+        try:
+            payload = AddUserToGroupRequestPayload(
+                group_id=str(group_id),
+                user_id=str(user_id),
+            )
+
+            envelope = AddUserToGroupRequestMessage(
+                type=MessageType.ADD_USER_TO_GROUP_REQUEST,
+                payload=payload,
+            )
+
+            # Cast to AnyMessage to satisfy type checker
+            success = self._connection_manager.send_message(cast(AnyMessage, envelope))
+            if success:
+                logger.info(
+                    f"GroupChatService: Sent add user {user_id} to group {group_id} request"
+                )
+            else:
+                logger.error(
+                    f"GroupChatService: Failed to send add user {user_id} to group {group_id} request"
+                )
+
+            return success
+
+        except Exception as e:
+            logger.error(f"GroupChatService: Error adding user to group: {e}")
+            return False
 
     def remove_user_from_group(self, group_id: GroupId, user_id: UserId) -> bool:
         """
@@ -426,8 +465,42 @@ class GroupChatService(BaseService):
         Returns:
             bool: True if request was sent successfully
         """
-        # TODO: Implement when server supports this functionality
-        logger.warning(
-            "GroupChatService: remove_user_from_group not yet implemented on server"
-        )
-        return False
+        if not self.is_connected:
+            logger.error(
+                "GroupChatService: Cannot remove user from group - not connected to server"
+            )
+            return False
+
+        if not self._app_state.is_authenticated():
+            logger.error(
+                "GroupChatService: Cannot remove user from group - user not authenticated"
+            )
+            return False
+
+        try:
+            payload = RemoveUserFromGroupRequestPayload(
+                group_id=str(group_id),
+                user_id=str(user_id),
+            )
+
+            envelope = RemoveUserFromGroupRequestMessage(
+                type=MessageType.REMOVE_USER_FROM_GROUP_REQUEST,
+                payload=payload,
+            )
+
+            # Cast to AnyMessage to satisfy type checker
+            success = self._connection_manager.send_message(cast(AnyMessage, envelope))
+            if success:
+                logger.info(
+                    f"GroupChatService: Sent remove user {user_id} from group {group_id} request"
+                )
+            else:
+                logger.error(
+                    f"GroupChatService: Failed to send remove user {user_id} from group {group_id} request"
+                )
+
+            return success
+
+        except Exception as e:
+            logger.error(f"GroupChatService: Error removing user from group: {e}")
+            return False
