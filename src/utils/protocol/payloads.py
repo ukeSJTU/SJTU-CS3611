@@ -425,32 +425,38 @@ class UserLeftGroupNotificationPayload(BaseModel):
     left_username: str
 
 
-class GetMyGroupsRequestPayload(BaseModel):
+class GetGroupsRequestPayload(BaseModel):
     """
-    Payload for requesting the current user's group list.
+    Payload for requesting group lists.
 
-    This payload is typically empty as the user is identified by their session token.
+    If user_id is provided, returns that user's groups.
+    If get_all is true, returns all groups on the server.
+    If neither is provided, returns the current user's groups.
     """
 
     model_config = ConfigDict(extra="forbid")
 
+    user_id: Optional[str] = None
+    get_all: Optional[bool] = None
+
 
 class GroupInfo(BaseModel):
     """
-    Information about a group in the user's group list.
+    Information about a group in the group list.
     """
 
     group_id: str
     group_name: str
+    group_description: Optional[str] = None
     last_message_snippet: Optional[str] = None
     unread_count: Optional[int] = None
 
 
-class GetMyGroupsResponsePayload(BaseModel):
+class GetGroupsResponsePayload(BaseModel):
     """
-    Response payload for user's group list requests.
+    Response payload for group list requests.
 
-    Contains a list of groups the user has joined.
+    Contains a list of groups based on the request parameters.
     """
 
     model_config = ConfigDict(extra="forbid")

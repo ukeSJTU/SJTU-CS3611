@@ -20,8 +20,8 @@ from .payloads import (
     CreateGroupRequestPayload,
     CreateGroupResponsePayload,
     ErrorResponsePayload,
-    GetMyGroupsRequestPayload,
-    GetMyGroupsResponsePayload,
+    GetGroupsRequestPayload,
+    GetGroupsResponsePayload,
     GroupChatMessageRecalledAckPayload,
     GroupChatMessageRecallNotificationPayload,
     GroupInfoUpdatedNotificationPayload,
@@ -383,20 +383,18 @@ class UserLeftGroupNotificationMessage(BaseMessageEnvelope):
     payload: UserLeftGroupNotificationPayload
 
 
-class GetMyGroupsRequestMessage(BaseMessageEnvelope):
-    """Message envelope for getting user's group list requests."""
+class GetGroupsRequestMessage(BaseMessageEnvelope):
+    """Message envelope for getting group list requests."""
 
-    type: Literal[MessageType.GET_MY_GROUPS_REQUEST] = MessageType.GET_MY_GROUPS_REQUEST
-    payload: GetMyGroupsRequestPayload
+    type: Literal[MessageType.GET_GROUPS_REQUEST] = MessageType.GET_GROUPS_REQUEST
+    payload: GetGroupsRequestPayload
 
 
-class GetMyGroupsResponseMessage(BaseMessageEnvelope):
-    """Message envelope for getting user's group list responses."""
+class GetGroupsResponseMessage(BaseMessageEnvelope):
+    """Message envelope for getting group list responses."""
 
-    type: Literal[MessageType.GET_MY_GROUPS_RESPONSE] = (
-        MessageType.GET_MY_GROUPS_RESPONSE
-    )
-    payload: GetMyGroupsResponsePayload
+    type: Literal[MessageType.GET_GROUPS_RESPONSE] = MessageType.GET_GROUPS_RESPONSE
+    payload: GetGroupsResponsePayload
 
 
 class SendGroupChatMessageRequestMessage(BaseMessageEnvelope):
