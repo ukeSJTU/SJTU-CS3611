@@ -155,7 +155,9 @@ def main() -> None:
         else:
             pg = st.navigation(
                 {
-                    "Login": [login_page],
+                    "Login": [
+                        st.Page(login_page, title="Login", icon=":material/login:")
+                    ],
                     "Settings": [
                         st.Page(
                             settings_page, title="Settings", icon=":material/settings:"
