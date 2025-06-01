@@ -363,21 +363,21 @@ TODO: 添加 MLS 加密方案的改进版
     | `left_user_id` | string | 否 | 退出用户的 ID | `"usr_oldbie_001"` |
     | `left_username` | string | 否 | 退出用户的用户名 | `"老王"` |
 
-### 5.1.5. 获取用户加入的群组列表 (Get User's Group List)
+### 5.1.5. 获取群组列表 (Get Group List)
 
-客户端请求获取当前用户已加入的所有群组列表。
+客户端请求获取群组列表。如果提供用户 ID，则返回该用户加入的群组；否则返回服务器上的所有群组信息。
 
--   **`GET_MY_GROUPS_REQUEST` (Client -> Server)**
+-   **`GET_GROUPS_REQUEST` (Client -> Server)**
 
-    -   消息类型 ID (type string): `"GET_MY_GROUPS_REQUEST"`
+    -   消息类型 ID (type string): `"GET_GROUPS_REQUEST"`
     -   消息类型数字 ID: `518`
 
-    **JSON 示例:**
+    **JSON 示例 (获取当前用户的群组):**
 
     ```json
     {
-        "message_id": "get_my_grps_req_001",
-        "type": "GET_MY_GROUPS_REQUEST",
+        "message_id": "get_groups_req_001",
+        "type": "GET_GROUPS_REQUEST",
         "timestamp": "2025-05-30T12:00:00Z",
         "token": "user_session_token",
         "correlation_id": null,
@@ -385,34 +385,70 @@ TODO: 添加 MLS 加密方案的改进版
     }
     ```
 
-    **Payload**: `{}` (无特定参数，用户信息通过 `token` 识别)
+    **JSON 示例 (获取指定用户的群组):**
 
--   **`GET_MY_GROUPS_RESPONSE` (Server -> Client)**
+    ```json
+    {
+        "message_id": "get_groups_req_002",
+        "type": "GET_GROUPS_REQUEST",
+        "timestamp": "2025-05-30T12:00:00Z",
+        "token": "admin_session_token",
+        "correlation_id": null,
+        "payload": {
+            "user_id": "usr_target_001"
+        }
+    }
+    ```
 
-    -   消息类型 ID (type string): `"GET_MY_GROUPS_RESPONSE"`
+    **JSON 示例 (获取所有群组):**
+
+    ```json
+    {
+        "message_id": "get_groups_req_003",
+        "type": "GET_GROUPS_REQUEST",
+        "timestamp": "2025-05-30T12:00:00Z",
+        "token": "admin_session_token",
+        "correlation_id": null,
+        "payload": {
+            "get_all": true
+        }
+    }
+    ```
+
+    **Payload 参数:**
+    | 字段名 | 类型 | 可选 | 描述 | 示例 |
+    | --------- | ------- | ---- | -------------------------------------------------- | ------------------ |
+    | `user_id` | string | 是 | 指定用户 ID，获取该用户加入的群组列表 | `"usr_target_001"` |
+    | `get_all` | boolean | 是 | 设为 true 时获取服务器上的所有群组 | `true` |
+
+-   **`GET_GROUPS_RESPONSE` (Server -> Client)**
+
+    -   消息类型 ID (type string): `"GET_GROUPS_RESPONSE"`
     -   消息类型数字 ID: `519`
 
     **JSON 示例 (成功，有群组):**
 
     ```json
     {
-        "message_id": "get_my_grps_resp_001",
-        "type": "GET_MY_GROUPS_RESPONSE",
+        "message_id": "get_groups_resp_001",
+        "type": "GET_GROUPS_RESPONSE",
         "timestamp": "2025-05-30T12:00:01Z",
         "token": null,
-        "correlation_id": "get_my_grps_req_001",
+        "correlation_id": "get_groups_req_001",
         "payload": {
             "success": true,
             "groups": [
                 {
                     "group_id": "grp_uuid_123",
                     "group_name": "Advanced Tech Group",
+                    "group_description": "Explore cutting-edge technology",
                     "last_message_snippet": "Hello everyone!",
                     "unread_count": 2
                 },
                 {
                     "group_id": "grp_uuid_456",
                     "group_name": "Product Discussion",
+                    "group_description": "Discuss our products",
                     "last_message_snippet": "New feature discussion",
                     "unread_count": 0
                 }
@@ -425,11 +461,11 @@ TODO: 添加 MLS 加密方案的改进版
 
     ```json
     {
-        "message_id": "get_my_grps_resp_002",
-        "type": "GET_MY_GROUPS_RESPONSE",
+        "message_id": "get_groups_resp_002",
+        "type": "GET_GROUPS_RESPONSE",
         "timestamp": "2025-05-30T12:00:01Z",
         "token": null,
-        "correlation_id": "get_my_grps_req_002",
+        "correlation_id": "get_groups_req_002",
         "payload": {
             "success": true,
             "groups": []
@@ -444,12 +480,13 @@ TODO: 添加 MLS 加密方案的改进版
     | `groups` | Array[Object] | 是 | 群组列表。如果为空则为空数组 | `[{"group_id": "grp_1", "group_name": "群组1"}, {"group_id": "grp_2", "group_name": "群组2"}]` |
 
     **`groups` 数组中每个对象的结构:**
-    | 字段名 | 类型 | 描述 |
-    | ------------------------ | ------ | ---------------- |
-    | `group_id` | string | 群组的唯一 ID |
-    | `group_name` | string | 群组名称 |
-    | `last_message_snippet` | string | (可选) 最后一条消息摘要 |
-    | `unread_count` | int | (可选) 未读消息数 |
+    | 字段名 | 类型 | 可选 | 描述 |
+    | ------------------------ | ------ | ---- | ---------------- |
+    | `group_id` | string | 否 | 群组的唯一 ID |
+    | `group_name` | string | 否 | 群组名称 |
+    | `group_description` | string | 是 | 群组描述 |
+    | `last_message_snippet` | string | 是 | 最后一条消息摘要 |
+    | `unread_count` | int | 是 | 未读消息数（仅当查询特定用户时可用） |
 
 ---
 
