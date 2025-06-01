@@ -5,6 +5,7 @@ import time
 import streamlit as st
 
 from src.client.state import ApplicationState
+from src.client.ui.web.utils.theme import init_theme_data
 from src.common.config import load_client_config
 
 
@@ -61,6 +62,8 @@ def initialize_session_state() -> None:
         st.session_state.last_auto_refresh = 0
     if "view_mode" not in st.session_state:
         st.session_state.view_mode = "conversations"  # "conversations" or "chat"
+    if "theme_data" not in st.session_state:
+        st.session_state.theme_data = init_theme_data
 
     # After all the initialization, set has_initialized to True
     st.session_state.has_initialized = True
