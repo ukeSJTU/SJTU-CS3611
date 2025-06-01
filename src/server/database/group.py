@@ -170,18 +170,13 @@ async def get_groups_for_user(db: aiosqlite.Connection, user_id: UserId) -> List
                     WHERE gcm.group_id = g.group_id AND gcm.status = 'ACTIVE'
                     ORDER BY gcm.created_at DESC LIMIT 1) as last_message_snippet,
                    (SELECT COUNT(*) FROM group_chat_messages gcm2
-                    WHERE gcm2.group_id = g.group_id AND gcm2.status = 'ACTIVE'
-                    AND gcm2.created_at > COALESCE(
-                        (SELECT last_read_at FROM group_member_last_read
-                         WHERE group_id = g.group_id AND user_id = ?), 
-                        '1970-01-01'
-                    )) as unread_count
+                    WHERE gcm2.group_id = g.group_id AND gcm2.status = 'ACTIVE') as total_message_count
             FROM groups g
             JOIN group_members gm ON g.group_id = gm.group_id
             WHERE gm.user_id = ?
             ORDER BY g.group_name
             """,
-            (str(user_id), str(user_id)),
+            (str(user_id),),
         )
         rows = await cursor.fetchall()
 
@@ -193,7 +188,7 @@ async def get_groups_for_user(db: aiosqlite.Connection, user_id: UserId) -> List
                     "group_name": row[1],
                     "group_description": row[2],
                     "last_message_snippet": row[3] or "",
-                    "unread_count": row[4] or 0,
+                    "total_message_count": row[4] or 0,
                 }
             )
 
