@@ -161,6 +161,16 @@ class ClientCore:
                 self.group_chat_handler.handle_group_chat_message_recall_notification(
                     message
                 )
+            elif message.type == MessageType.ADD_USER_TO_GROUP_RESPONSE:
+                self.group_chat_handler.handle_add_user_to_group_response(message)
+            elif message.type == MessageType.REMOVE_USER_FROM_GROUP_RESPONSE:
+                self.group_chat_handler.handle_remove_user_from_group_response(message)
+            elif message.type == MessageType.USER_ADDED_TO_GROUP_NOTIFICATION:
+                self.group_chat_handler.handle_user_added_to_group_notification(message)
+            elif message.type == MessageType.USER_REMOVED_FROM_GROUP_NOTIFICATION:
+                self.group_chat_handler.handle_user_removed_from_group_notification(
+                    message
+                )
 
             # Error response
             elif message.type == MessageType.ERROR_RESPONSE:
