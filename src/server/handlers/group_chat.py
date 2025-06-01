@@ -561,11 +561,16 @@ async def handle_get_groups_request(
                 last_message_snippet=group_dict.get("last_message_snippet", ""),
             )
 
-            # Only include unread_count when getting groups for the current user
+            # Only include total_message_count when getting groups for the current user
             if not payload.get_all and (
                 not payload.user_id or payload.user_id == str(current_user_id)
             ):
-                group_info.unread_count = group_dict.get("unread_count", 0)
+                # Add total_message_count as a custom field in the model's extra field
+                group_info_dict = group_info.model_dump()
+                group_info_dict["total_message_count"] = group_dict.get(
+                    "total_message_count", 0
+                )
+                group_info = GroupInfo.model_validate(group_info_dict)
 
             group_info_list.append(group_info)
 
