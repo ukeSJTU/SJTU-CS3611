@@ -46,6 +46,7 @@ class NotificationType(Enum):
     GROUP_MESSAGE_SENT_ACK = auto()
     GROUP_MEMBER_ADDED = auto()
     GROUP_MEMBER_REMOVED = auto()
+    ALL_GROUPS_UPDATED = auto()
 
     # Error notifications
     ERROR_OCCURRED = auto()
@@ -729,7 +730,7 @@ class ApplicationState:
 
     def get_all_group_chats_data(self) -> List[GroupChatStateData]:
         """
-        Get data for all group chats.
+        Get data for all group chats that the user is a member of.
 
         Returns:
             List of GroupChatStateData objects for all group chats.
@@ -1068,3 +1069,27 @@ class ApplicationState:
             if self._last_error:
                 return dict(self._last_error)
             return None
+
+    def update_all_available_groups(self, groups: List[dict]) -> None:
+        """
+        Update the list of all available groups on the server.
+
+        Args:
+            groups: List of dictionaries with group information from the server
+        """
+        from streamlit.runtime.scriptrunner import get_script_run_ctx
+
+        with self._lock:
+            # This method is called from a handler, but we need to update Streamlit's session state
+            # We use a notification to let the UI know about the update
+            self._notify_listeners(NotificationType.ALL_GROUPS_UPDATED, groups)
+
+            # If we're in a Streamlit context, update the session state directly
+            ctx = get_script_run_ctx()
+            if ctx is not None and hasattr(ctx, "session_id"):
+                import streamlit as st
+
+                if "all_groups" in st.session_state:
+                    st.session_state.all_groups = groups
+
+            logger.debug(f"Updated list of all available groups: {len(groups)} groups")
