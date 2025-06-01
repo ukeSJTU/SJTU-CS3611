@@ -95,6 +95,16 @@ class IStorage(ABC):
         pass
 
     @abstractmethod
+    async def get_all_users(self) -> List[User]:
+        """
+        Retrieve all registered users from the database.
+
+        Returns:
+            List of User models for all registered users
+        """
+        pass
+
+    @abstractmethod
     async def verify_user_credentials(
         self, username: str, password: str
     ) -> Optional[User]:
@@ -752,6 +762,15 @@ class DatabaseStorageService(IStorage):
         except Exception as e:
             logger.error(f"Error getting user by ID {user_id}: {str(e)}")
             return None
+
+    async def get_all_users(self) -> List[User]:
+        """Retrieve all registered users from the database."""
+        try:
+            async with aiosqlite.connect(self.db_path) as db:
+                return await db_user.get_all_users(db)
+        except Exception as e:
+            logger.error(f"Error getting all users: {str(e)}")
+            return []
 
     async def verify_user_credentials(
         self, username: str, password: str
