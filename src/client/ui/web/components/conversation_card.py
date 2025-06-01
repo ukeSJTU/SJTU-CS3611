@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Callable, Dict, List, Optional
 
 import streamlit as st
@@ -10,7 +10,9 @@ from src.common.models import PrivateChatMessage, UserId, UserStatusInfo
 
 def format_message_time(timestamp: datetime) -> str:
     """Format message timestamp"""
-    now = datetime.now()
+    now = datetime.now(UTC)
+    if timestamp.tzinfo is None:
+        timestamp = timestamp.replace(tzinfo=UTC)
     diff = now - timestamp
 
     if diff.days > 0:
