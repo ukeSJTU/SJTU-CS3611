@@ -15,8 +15,8 @@ from src.utils.protocol import (
     CreateGroupRequestPayload,
     CreateGroupResponsePayload,
     ErrorResponsePayload,
-    GetMyGroupsRequestPayload,
-    GetMyGroupsResponsePayload,
+    GetGroupsRequestPayload,
+    GetGroupsResponsePayload,
     GroupChatMessageRecalledAckPayload,
     GroupChatMessageRecallNotificationPayload,
     GroupInfo,
@@ -500,11 +500,15 @@ async def handle_leave_group_request(
         )
 
 
-async def handle_get_my_groups_request(
-    payload: GetMyGroupsRequestPayload, context: HandlerContext
+async def handle_get_groups_request(
+    payload: GetGroupsRequestPayload, context: HandlerContext
 ) -> None:
     """
-    Handle requests to get the user's group list.
+    Handle requests to get group lists.
+
+    If user_id is provided, returns that user's groups.
+    If get_all is true, returns all groups on the server.
+    If neither is provided, returns the current user's groups.
 
     Args:
         payload: Get groups request payload
@@ -525,35 +529,50 @@ async def handle_get_my_groups_request(
             )
             return
 
-        user_id = UserId(context.current_session.user_id)
+        current_user_id = UserId(context.current_session.user_id)
+        group_data = []
 
-        # Get user's groups using the correct method
-        group_data = await context.storage.get_groups_for_user(user_id)
+        # Determine which groups to return
+        if payload.get_all:
+            # Get all groups on the server
+            group_data = await context.storage.get_all_groups()
+        elif payload.user_id:
+            # Get groups for a specific user
+            target_user_id = UserId(payload.user_id)
+            group_data = await context.storage.get_groups_for_user(target_user_id)
+        else:
+            # Get current user's groups
+            group_data = await context.storage.get_groups_for_user(current_user_id)
 
         # Convert to response format
         group_info_list = []
         for group_dict in group_data:
-            # The storage interface returns dicts, not Group objects
-            group_info_list.append(
-                GroupInfo(
-                    group_id=group_dict["group_id"],
-                    group_name=group_dict["group_name"],
-                    last_message_snippet=group_dict.get("last_message"),
-                    unread_count=group_dict.get("unread_count", 0),
-                )
+            group_info = GroupInfo(
+                group_id=group_dict["group_id"],
+                group_name=group_dict["group_name"],
+                group_description=group_dict.get("group_description"),
+                last_message_snippet=group_dict.get("last_message_snippet", ""),
             )
+
+            # Only include unread_count when getting groups for the current user
+            if not payload.get_all and (
+                not payload.user_id or payload.user_id == str(current_user_id)
+            ):
+                group_info.unread_count = group_dict.get("unread_count", 0)
+
+            group_info_list.append(group_info)
 
         # Send response
         await context.communicator.send_response(
-            MessageType.GET_MY_GROUPS_RESPONSE,
-            GetMyGroupsResponsePayload(
+            MessageType.GET_GROUPS_RESPONSE,
+            GetGroupsResponsePayload(
                 success=True,
                 groups=group_info_list,
             ),
         )
 
     except Exception as e:
-        logger.error(f"Error handling get my groups request: {str(e)}")
+        logger.error(f"Error handling get groups request: {str(e)}")
         await context.communicator.send_response(
             MessageType.ERROR_RESPONSE,
             ErrorResponsePayload(

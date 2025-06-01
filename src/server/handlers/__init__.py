@@ -20,7 +20,7 @@ from .auth_handlers import (
 from .base import HandlerContext
 from .group_chat import (
     handle_create_group_request,
-    handle_get_my_groups_request,
+    handle_get_groups_request,
     handle_join_group_request,
     handle_leave_group_request,
     handle_recall_group_chat_message_request,
@@ -68,7 +68,7 @@ MESSAGE_HANDLER_MAP: Dict[
     MessageType.UPDATE_GROUP_INFO_REQUEST: handle_update_group_info_request,
     MessageType.JOIN_GROUP_REQUEST: handle_join_group_request,
     MessageType.LEAVE_GROUP_REQUEST: handle_leave_group_request,
-    MessageType.GET_MY_GROUPS_REQUEST: handle_get_my_groups_request,
+    MessageType.GET_GROUPS_REQUEST: handle_get_groups_request,
     MessageType.SEND_GROUP_CHAT_MESSAGE_REQUEST: handle_send_group_chat_message_request,
     MessageType.RECALL_GROUP_CHAT_MESSAGE_REQUEST: handle_recall_group_chat_message_request,
 }
