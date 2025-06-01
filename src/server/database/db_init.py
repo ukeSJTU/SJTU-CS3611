@@ -92,6 +92,54 @@ async def _create_private_chat_messages_table(db: aiosqlite.Connection) -> None:
     """)
 
 
+async def _create_groups_table(db: aiosqlite.Connection) -> None:
+    """Create groups table for storing chat groups."""
+    await db.execute("""
+        CREATE TABLE IF NOT EXISTS groups (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            group_id TEXT UNIQUE NOT NULL,
+            group_name TEXT NOT NULL,
+            group_description TEXT,
+            creator_user_id TEXT NOT NULL,
+            created_at TIMESTAMP NOT NULL,
+            FOREIGN KEY (creator_user_id) REFERENCES users (user_id)
+        )
+    """)
+
+
+async def _create_group_members_table(db: aiosqlite.Connection) -> None:
+    """Create group_members table for storing group memberships."""
+    await db.execute("""
+        CREATE TABLE IF NOT EXISTS group_members (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            group_id TEXT NOT NULL,
+            user_id TEXT NOT NULL,
+            joined_at TIMESTAMP NOT NULL,
+            UNIQUE(group_id, user_id),
+            FOREIGN KEY (group_id) REFERENCES groups (group_id),
+            FOREIGN KEY (user_id) REFERENCES users (user_id)
+        )
+    """)
+
+
+async def _create_group_chat_messages_table(db: aiosqlite.Connection) -> None:
+    """Create group_chat_messages table for storing group chat messages."""
+    await db.execute("""
+        CREATE TABLE IF NOT EXISTS group_chat_messages (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            message_id TEXT UNIQUE NOT NULL,
+            group_id TEXT NOT NULL,
+            sender_user_id TEXT NOT NULL,
+            content TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'ACTIVE',
+            created_at TIMESTAMP NOT NULL,
+            recalled_at TIMESTAMP,
+            FOREIGN KEY (group_id) REFERENCES groups (group_id),
+            FOREIGN KEY (sender_user_id) REFERENCES users (user_id)
+        )
+    """)
+
+
 async def initialize_database(db_path: str) -> None:
     """
     Initialize the SQLite database with all required tables.
@@ -102,6 +150,9 @@ async def initialize_database(db_path: str) -> None:
     - Signed pre-keys table
     - One-time pre-keys table
     - Private chat messages table
+    - Groups table
+    - Group members table
+    - Group chat messages table
 
     Args:
         db_path: Path to the SQLite database file
@@ -131,6 +182,15 @@ async def initialize_database(db_path: str) -> None:
 
         logger.info("Creating private chat messages table...")
         await _create_private_chat_messages_table(db)
+
+        logger.info("Creating groups table...")
+        await _create_groups_table(db)
+
+        logger.info("Creating group members table...")
+        await _create_group_members_table(db)
+
+        logger.info("Creating group chat messages table...")
+        await _create_group_chat_messages_table(db)
 
         await db.commit()
         logger.info(f"Database initialized at {db_path}")

@@ -17,9 +17,20 @@ from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_valid
 
 from .enums import MessageType
 from .payloads import (
+    CreateGroupRequestPayload,
+    CreateGroupResponsePayload,
     ErrorResponsePayload,
+    GetMyGroupsRequestPayload,
+    GetMyGroupsResponsePayload,
+    GroupChatMessageRecalledAckPayload,
+    GroupChatMessageRecallNotificationPayload,
+    GroupInfoUpdatedNotificationPayload,
     HeartbeatRequestPayload,
     HeartbeatResponsePayload,
+    JoinGroupRequestPayload,
+    JoinGroupResponsePayload,
+    LeaveGroupRequestPayload,
+    LeaveGroupResponsePayload,
     LoginRequestPayload,
     LoginResponsePayload,
     LogoutRequestPayload,
@@ -28,12 +39,20 @@ from .payloads import (
     PrivateChatMessageSentAckPayload,
     QueryUserStatusRequestPayload,
     QueryUserStatusResponsePayload,
+    RecallGroupChatMessageRequestPayload,
     RecallPrivateChatMessageRequestPayload,
+    ReceiveGroupChatMessageNotificationPayload,
     ReceivePrivateChatMessageNotificationPayload,
     ReceivePrivateChatMessageRecallNotificationPayload,
     RegisterRequestPayload,
     RegisterResponsePayload,
+    SendGroupChatMessageAckPayload,
+    SendGroupChatMessageRequestPayload,
     SendPrivateChatMessageRequestPayload,
+    UpdateGroupInfoRequestPayload,
+    UpdateGroupInfoResponsePayload,
+    UserJoinedGroupNotificationPayload,
+    UserLeftGroupNotificationPayload,
     UserStatusUpdateNotificationPayload,
 )
 
@@ -272,3 +291,163 @@ class ErrorResponseMessage(BaseMessageEnvelope):
 
     type: Literal[MessageType.ERROR_RESPONSE] = MessageType.ERROR_RESPONSE
     payload: ErrorResponsePayload
+
+
+# --- Group Chat Messages ---
+
+
+class CreateGroupRequestMessage(BaseMessageEnvelope):
+    """Message envelope for group creation requests."""
+
+    type: Literal[MessageType.CREATE_GROUP_REQUEST] = MessageType.CREATE_GROUP_REQUEST
+    payload: CreateGroupRequestPayload
+
+
+class CreateGroupResponseMessage(BaseMessageEnvelope):
+    """Message envelope for group creation responses."""
+
+    type: Literal[MessageType.CREATE_GROUP_RESPONSE] = MessageType.CREATE_GROUP_RESPONSE
+    payload: CreateGroupResponsePayload
+
+
+class UpdateGroupInfoRequestMessage(BaseMessageEnvelope):
+    """Message envelope for group info update requests."""
+
+    type: Literal[MessageType.UPDATE_GROUP_INFO_REQUEST] = (
+        MessageType.UPDATE_GROUP_INFO_REQUEST
+    )
+    payload: UpdateGroupInfoRequestPayload
+
+
+class UpdateGroupInfoResponseMessage(BaseMessageEnvelope):
+    """Message envelope for group info update responses."""
+
+    type: Literal[MessageType.UPDATE_GROUP_INFO_RESPONSE] = (
+        MessageType.UPDATE_GROUP_INFO_RESPONSE
+    )
+    payload: UpdateGroupInfoResponsePayload
+
+
+class GroupInfoUpdatedNotificationMessage(BaseMessageEnvelope):
+    """Message envelope for group info update notifications."""
+
+    type: Literal[MessageType.GROUP_INFO_UPDATED_NOTIFICATION] = (
+        MessageType.GROUP_INFO_UPDATED_NOTIFICATION
+    )
+    payload: GroupInfoUpdatedNotificationPayload
+
+
+class JoinGroupRequestMessage(BaseMessageEnvelope):
+    """Message envelope for group join requests."""
+
+    type: Literal[MessageType.JOIN_GROUP_REQUEST] = MessageType.JOIN_GROUP_REQUEST
+    payload: JoinGroupRequestPayload
+
+
+class JoinGroupResponseMessage(BaseMessageEnvelope):
+    """Message envelope for group join responses."""
+
+    type: Literal[MessageType.JOIN_GROUP_RESPONSE] = MessageType.JOIN_GROUP_RESPONSE
+    payload: JoinGroupResponsePayload
+
+
+class UserJoinedGroupNotificationMessage(BaseMessageEnvelope):
+    """Message envelope for user joined group notifications."""
+
+    type: Literal[MessageType.USER_JOINED_GROUP_NOTIFICATION] = (
+        MessageType.USER_JOINED_GROUP_NOTIFICATION
+    )
+    payload: UserJoinedGroupNotificationPayload
+
+
+class LeaveGroupRequestMessage(BaseMessageEnvelope):
+    """Message envelope for group leave requests."""
+
+    type: Literal[MessageType.LEAVE_GROUP_REQUEST] = MessageType.LEAVE_GROUP_REQUEST
+    payload: LeaveGroupRequestPayload
+
+
+class LeaveGroupResponseMessage(BaseMessageEnvelope):
+    """Message envelope for group leave responses."""
+
+    type: Literal[MessageType.LEAVE_GROUP_RESPONSE] = MessageType.LEAVE_GROUP_RESPONSE
+    payload: LeaveGroupResponsePayload
+
+
+class UserLeftGroupNotificationMessage(BaseMessageEnvelope):
+    """Message envelope for user left group notifications."""
+
+    type: Literal[MessageType.USER_LEFT_GROUP_NOTIFICATION] = (
+        MessageType.USER_LEFT_GROUP_NOTIFICATION
+    )
+    payload: UserLeftGroupNotificationPayload
+
+
+class GetMyGroupsRequestMessage(BaseMessageEnvelope):
+    """Message envelope for getting user's group list requests."""
+
+    type: Literal[MessageType.GET_MY_GROUPS_REQUEST] = MessageType.GET_MY_GROUPS_REQUEST
+    payload: GetMyGroupsRequestPayload
+
+
+class GetMyGroupsResponseMessage(BaseMessageEnvelope):
+    """Message envelope for getting user's group list responses."""
+
+    type: Literal[MessageType.GET_MY_GROUPS_RESPONSE] = (
+        MessageType.GET_MY_GROUPS_RESPONSE
+    )
+    payload: GetMyGroupsResponsePayload
+
+
+class SendGroupChatMessageRequestMessage(BaseMessageEnvelope):
+    """Message envelope for send group chat message requests."""
+
+    type: Literal[MessageType.SEND_GROUP_CHAT_MESSAGE_REQUEST] = (
+        MessageType.SEND_GROUP_CHAT_MESSAGE_REQUEST
+    )
+    payload: SendGroupChatMessageRequestPayload
+
+
+class SendGroupChatMessageAckMessage(BaseMessageEnvelope):
+    """Message envelope for group chat message sent acknowledgments."""
+
+    type: Literal[MessageType.SEND_GROUP_CHAT_MESSAGE_ACK] = (
+        MessageType.SEND_GROUP_CHAT_MESSAGE_ACK
+    )
+    payload: SendGroupChatMessageAckPayload
+
+
+class ReceiveGroupChatMessageNotificationMessage(BaseMessageEnvelope):
+    """Message envelope for receive group chat message notifications."""
+
+    type: Literal[MessageType.RECEIVE_GROUP_CHAT_MESSAGE_NOTIFICATION] = (
+        MessageType.RECEIVE_GROUP_CHAT_MESSAGE_NOTIFICATION
+    )
+    payload: ReceiveGroupChatMessageNotificationPayload
+
+
+class RecallGroupChatMessageRequestMessage(BaseMessageEnvelope):
+    """Message envelope for recall group chat message requests."""
+
+    type: Literal[MessageType.RECALL_GROUP_CHAT_MESSAGE_REQUEST] = (
+        MessageType.RECALL_GROUP_CHAT_MESSAGE_REQUEST
+    )
+    payload: RecallGroupChatMessageRequestPayload
+
+
+class GroupChatMessageRecalledAckMessage(BaseMessageEnvelope):
+    """Message envelope for group chat message recall acknowledgments."""
+
+    type: Literal[MessageType.GROUP_CHAT_MESSAGE_RECALLED_ACK] = (
+        MessageType.GROUP_CHAT_MESSAGE_RECALLED_ACK
+    )
+    payload: GroupChatMessageRecalledAckPayload
+
+
+class GroupChatMessageRecallNotificationMessage(BaseMessageEnvelope):
+    """Message envelope for group chat message recall notifications."""
+
+    type: Literal[MessageType.GROUP_CHAT_MESSAGE_RECALL_NOTIFICATION] = (
+        MessageType.GROUP_CHAT_MESSAGE_RECALL_NOTIFICATION
+    )
+    payload: GroupChatMessageRecallNotificationPayload

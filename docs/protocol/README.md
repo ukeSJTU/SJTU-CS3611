@@ -65,12 +65,11 @@ TODO: 在完成协议的功能实现后，添加版本历史
 
 详见: [docs/protocol/presence.md](./presence.md)
 
+### 5. 群组聊天 (Group Chat)
+
+详见: [docs/protocol/group_chat.md](./group_chat.md)
+
 <!--
-
-### 4. 群组聊天 (Group Chat with MLS E2EE)
-
-详见: [docs/protocols/group_chat_mls.md](./protocols/group_chat_mls.md)
-
 
 
 ### 6. 消息历史记录 (Message History)

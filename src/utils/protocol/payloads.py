@@ -266,6 +266,289 @@ class ReceivePrivateChatMessageRecallNotificationPayload(BaseModel):
     recall_timestamp: datetime
 
 
+# --- Group Chat Payloads ---
+
+
+class CreateGroupRequestPayload(BaseModel):
+    """
+    Payload for creating a new group chat.
+
+    Contains the group name and optional description.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    group_name: str = Field(..., min_length=1, max_length=100)
+    group_description: Optional[str] = Field(default=None, max_length=500)
+
+
+class CreateGroupResponsePayload(BaseModel):
+    """
+    Response payload for group creation requests.
+
+    Includes success status, message, and group details if successful.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    success: bool
+    message: str
+    group_id: Optional[str] = None
+    group_name: Optional[str] = None
+    group_description: Optional[str] = None
+
+
+class UpdateGroupInfoRequestPayload(BaseModel):
+    """
+    Payload for updating group information.
+
+    Contains the group ID and new values for name and/or description.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    group_id: str
+    group_name: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    group_description: Optional[str] = Field(default=None, max_length=500)
+
+
+class UpdateGroupInfoResponsePayload(BaseModel):
+    """
+    Response payload for group information update requests.
+
+    Includes success status, message, and updated group details if successful.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    success: bool
+    message: str
+    group_id: Optional[str] = None
+    group_name: Optional[str] = None
+    group_description: Optional[str] = None
+
+
+class GroupInfoUpdatedNotificationPayload(BaseModel):
+    """
+    Notification payload for group information updates.
+
+    Sent to all group members when group details are changed.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    group_id: str
+    updated_by_user_id: str
+    updated_by_username: str
+    new_group_name: Optional[str] = None
+    new_group_description: Optional[str] = None
+
+
+class JoinGroupRequestPayload(BaseModel):
+    """
+    Payload for group join requests.
+
+    Contains the ID of the group to join.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    group_id: str
+
+
+class JoinGroupResponsePayload(BaseModel):
+    """
+    Response payload for group join requests.
+
+    Includes success status, message, and group details if successful.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    success: bool
+    message: str
+    group_id: Optional[str] = None
+    group_name: Optional[str] = None
+
+
+class UserJoinedGroupNotificationPayload(BaseModel):
+    """
+    Notification payload for user join events.
+
+    Sent to group members when a new user joins the group.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    group_id: str
+    joined_user_id: str
+    joined_username: str
+
+
+class LeaveGroupRequestPayload(BaseModel):
+    """
+    Payload for group leave requests.
+
+    Contains the ID of the group to leave.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    group_id: str
+
+
+class LeaveGroupResponsePayload(BaseModel):
+    """
+    Response payload for group leave requests.
+
+    Includes success status, message, and group ID if successful.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    success: bool
+    message: str
+    group_id: Optional[str] = None
+
+
+class UserLeftGroupNotificationPayload(BaseModel):
+    """
+    Notification payload for user leave events.
+
+    Sent to group members when a user leaves the group.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    group_id: str
+    left_user_id: str
+    left_username: str
+
+
+class GetMyGroupsRequestPayload(BaseModel):
+    """
+    Payload for requesting the current user's group list.
+
+    This payload is typically empty as the user is identified by their session token.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class GroupInfo(BaseModel):
+    """
+    Information about a group in the user's group list.
+    """
+
+    group_id: str
+    group_name: str
+    last_message_snippet: Optional[str] = None
+    unread_count: Optional[int] = None
+
+
+class GetMyGroupsResponsePayload(BaseModel):
+    """
+    Response payload for user's group list requests.
+
+    Contains a list of groups the user has joined.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    success: bool
+    groups: List[GroupInfo] = []
+
+
+class SendGroupChatMessageRequestPayload(BaseModel):
+    """
+    Payload for sending a group chat message.
+
+    Contains group ID, message content, and client-generated message ID.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    group_id: str
+    content: str
+    client_message_id: str
+
+
+class SendGroupChatMessageAckPayload(BaseModel):
+    """
+    Acknowledgment payload for group chat message sends.
+
+    Server sends this to confirm successful reception and processing.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    status_message: str
+    server_message_id: str
+    client_message_id: str
+    message_server_timestamp: datetime
+
+
+class ReceiveGroupChatMessageNotificationPayload(BaseModel):
+    """
+    Notification payload for incoming group chat messages.
+
+    Contains message details including sender information, content, and timestamp.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    group_id: str
+    server_message_id: str
+    sender_user_id: str
+    sender_username: str
+    content: str
+    message_timestamp: datetime
+
+
+class RecallGroupChatMessageRequestPayload(BaseModel):
+    """
+    Payload for recalling a group chat message.
+
+    Contains group ID, message ID to recall, and optional client-generated request ID.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    group_id: str
+    server_message_id_to_recall: str
+    client_recall_request_id: Optional[str] = None
+
+
+class GroupChatMessageRecalledAckPayload(BaseModel):
+    """
+    Acknowledgment payload for group chat message recall requests.
+
+    Contains status information and details about the recalled message.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    status_code: int
+    status_message: str
+    recalled_server_message_id: str
+    client_recall_request_id: Optional[str] = None
+
+
+class GroupChatMessageRecallNotificationPayload(BaseModel):
+    """
+    Notification payload for group chat message recalls.
+
+    Sent to group members when a message is recalled.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    group_id: str
+    recalled_server_message_id: str
+    recalled_by_user_id: str
+    recall_timestamp: datetime
+
+
 # --- Error Response Payload ---
 
 

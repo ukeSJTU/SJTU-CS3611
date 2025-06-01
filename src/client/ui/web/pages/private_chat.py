@@ -1,6 +1,6 @@
 import streamlit as st
 
-from src.client.state import ApplicationState, ConversationId, ConversationMetadata
+from src.client.state import ApplicationState, ConversationMetadata, PrivateChatID
 from src.client.ui.web.components.conversation_card import (
     conversation_header_component,
     conversation_list_component,
@@ -33,8 +33,8 @@ def private_chat_page() -> None:
     current_user_id = UserId(auth_info["user_id"])  # type: ignore
 
     # Initialize conversation selection state in session
-    if "selected_conversation_id" not in st.session_state:
-        st.session_state.selected_conversation_id = None
+    if "selected_chat_id" not in st.session_state:
+        st.session_state.selected_chat_id = None
     if "selected_user_id" not in st.session_state:
         st.session_state.selected_user_id = None
 
@@ -42,31 +42,31 @@ def private_chat_page() -> None:
     with st.sidebar:
         # Conversation list section
         st.subheader("💬 Conversations")
-        conversations = app_state.get_conversations_list()
+        conversations = app_state.get_all_private_chats_metadata()
         user_statuses = app_state.get_user_statuses()
 
-        def on_conversation_select(conversation_id: ConversationId):
+        def on_conversation_select(chat_id: PrivateChatID):
             """
             Handle conversation selection from the conversation list.
 
             Args:
-                conversation_id: The ID of the selected conversation
+                chat_id: The ID of the selected private chat
             """
-            st.session_state.selected_conversation_id = conversation_id
+            st.session_state.selected_chat_id = chat_id
             st.session_state.selected_user_id = (
                 None  # Clear user selection when selecting conversation
             )
             st.rerun()
 
-        selected_conv = conversation_list_component(
+        selected_chat = conversation_list_component(
             conversations=conversations,
             user_statuses=user_statuses,
             on_conversation_select=on_conversation_select,
-            selected_conversation_id=st.session_state.selected_conversation_id,
+            selected_conversation_id=st.session_state.selected_chat_id,
         )
 
-        if selected_conv:
-            st.session_state.selected_conversation_id = selected_conv
+        if selected_chat:
+            st.session_state.selected_chat_id = selected_chat
 
         st.divider()
 
@@ -81,8 +81,8 @@ def private_chat_page() -> None:
                 user_id: The ID of the selected user
             """
             # Create or select conversation with the selected user
-            conversation_id = app_state.get_conversation_id(user_id)
-            st.session_state.selected_conversation_id = conversation_id
+            chat_id = app_state.get_private_chat_id_for_peer(user_id)
+            st.session_state.selected_chat_id = chat_id
             st.session_state.selected_user_id = user_id
             st.rerun()
 
@@ -96,25 +96,22 @@ def private_chat_page() -> None:
             st.session_state.selected_user_id = selected_user
 
     # Main content area - display chat interface if conversation is selected
-    if st.session_state.selected_conversation_id:
-        conversation_id = st.session_state.selected_conversation_id
+    if st.session_state.selected_chat_id:
+        chat_id = st.session_state.selected_chat_id
 
-        # Get conversation metadata to display conversation information
-        conversations_list = app_state.get_conversations_list()
+        # Get conversation data to display conversation information
+        chat_data = app_state.get_private_chat_data(chat_id)
         conversation_metadata = None
-        for conv in conversations_list:
-            if conv.conversation_id == conversation_id:
-                conversation_metadata = conv
-                break
 
-        # If conversation metadata doesn't exist, create it for new conversations
-        if not conversation_metadata:
+        if chat_data:
+            conversation_metadata = chat_data.metadata
+        else:
             # This happens when starting a new conversation with a user
             if st.session_state.selected_user_id:
                 peer_user_id = st.session_state.selected_user_id
                 # Create new conversation metadata
                 conversation_metadata = ConversationMetadata(
-                    conversation_id=conversation_id,
+                    conversation_id=chat_id,
                     peer_user_id=peer_user_id,
                     last_message=None,
                     last_message_timestamp=None,
@@ -136,8 +133,11 @@ def private_chat_page() -> None:
 
             st.divider()
 
+            # Mark the conversation as read when viewing it
+            app_state.mark_private_chat_read(chat_id)
+
             # Message list display area with fixed height for scrolling
-            messages = app_state.get_messages_for_conversation(conversation_id)
+            messages = app_state.get_messages_for_private_chat(chat_id)
 
             # Create scrollable message container
             message_container = st.container(height=400)
@@ -241,7 +241,7 @@ def private_chat_page() -> None:
         with col3:
             # Calculate total message count across all conversations
             total_messages = sum(
-                len(app_state.get_messages_for_conversation(conv.conversation_id))
-                for conv in conversations
+                len(app_state.get_messages_for_private_chat(chat.conversation_id))
+                for chat in conversations
             )
             st.metric("Total Messages", total_messages)
