@@ -7,7 +7,6 @@ This module contains handlers for group chat-related operations.
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Union
 
-from src.client.state import GroupChatStateData, GroupClientMetadata
 from src.common.logger import logger
 from src.common.models import (
     Group,
@@ -377,12 +376,11 @@ class GroupChatHandler:
         if payload.success:
             logger.info(f"Received list of {len(payload.groups)} groups")
 
-            # Check if this is a response for all groups by looking at unread_count
-            # If any group has unread_count, it's a user's groups response
-            # Otherwise, it's likely an all groups response
-            is_user_groups = any(
-                hasattr(group, "unread_count") and group.unread_count is not None
-                for group in payload.groups
+            # Check if this is a response for all groups or user's groups
+            # User's groups have either unread_count or total_message_count attribute set
+            is_user_groups = len(payload.groups) > 0 and (
+                hasattr(payload.groups[0], "unread_count")
+                or "total_message_count" in payload.groups[0].model_dump()
             )
 
             if is_user_groups:
@@ -561,61 +559,73 @@ class GroupChatHandler:
                     created_at=existing_group_data.group_info.created_at,
                 )
 
-                # Update client metadata
-                client_metadata = GroupClientMetadata(
-                    unread_count=group_info.unread_count or 0,
-                    last_message_preview=group_info.last_message_snippet,
-                )
+                if (
+                    hasattr(group_info, "group_description")
+                    and group_info.group_description
+                ):
+                    updated_group.group_description = group_info.group_description
 
-                # Update in application state
-                # Note: We keep the existing members list
-                existing_group_data.group_info = updated_group
-                existing_group_data.client_metadata = client_metadata
                 self.app_state.add_or_update_group(
                     updated_group, existing_group_data.members
                 )
-
-                logger.debug(f"Updated existing group in state: {group_id}")
         else:
-            # Create a basic Group object from the group info
-            new_group = Group(
+            # Create new group
+            group = Group(
                 group_id=group_id,
                 group_name=group_info.group_name,
-                group_description=None,  # Not available in group list response
+                group_description=group_info.group_description,
                 creator_user_id=UserId(
                     "unknown"
-                ),  # Will be updated when we get more group info
+                ),  # This will be updated when we get group details
                 created_at=timestamp_dt,
             )
 
-            # Add the current user as a member
-            current_user_id = self._get_current_user_id()
-            members = [
-                GroupMember(
-                    group_id=group_id,
-                    user_id=current_user_id,
-                    joined_at=timestamp_dt,
+            # Add the group to state
+            self.app_state.add_or_update_group(group)
+
+            # We should eventually get full group details when needed
+            logger.debug(f"Added new group {group_id} to state from groups list")
+
+        # Update metadata from group info
+        group_data = self.app_state.get_group_chat_data(group_id)
+        if group_data:
+            # Check for unread_count or total_message_count and update the client metadata
+            group_info_dict = group_info.model_dump()
+
+            # Set the last message preview if available
+            if (
+                hasattr(group_info, "last_message_snippet")
+                and group_info.last_message_snippet
+            ):
+                group_data.client_metadata.last_message_preview = (
+                    group_info.last_message_snippet
                 )
-            ]
 
-            # Create client metadata
-            client_metadata = GroupClientMetadata(
-                unread_count=group_info.unread_count or 0,
-                last_message_preview=group_info.last_message_snippet,
-            )
+            if (
+                hasattr(group_info, "unread_count")
+                and group_info.unread_count is not None
+            ):
+                # Use unread_count directly if available
+                group_data.client_metadata.unread_count = group_info.unread_count
+            elif "total_message_count" in group_info_dict:
+                # For server implementations using total_message_count instead of unread_count,
+                # we calculate unread count based on the last read message ID
+                total_message_count = group_info_dict.get("total_message_count", 0)
+                message_count = len(group_data.messages)
 
-            # Create the group state data
-            _group_state_data = GroupChatStateData(
-                group_info=new_group,
-                members=members,
-                messages=[],
-                client_metadata=client_metadata,
-            )
-
-            # Add to application state
-            self.app_state.add_or_update_group(new_group, members)
-
-            logger.debug(f"Added new group to state from groups list: {group_id}")
+                # If we have a last_read_message_id and our local message count doesn't match
+                # the total, update the unread count approximation
+                if (
+                    group_data.client_metadata.last_read_message_id is not None
+                    and message_count < total_message_count
+                ):
+                    # A rough approximation of unread count - may need refining
+                    group_data.client_metadata.unread_count = (
+                        total_message_count - message_count
+                    )
+                elif message_count >= total_message_count:
+                    # We have all messages, so no unread messages
+                    group_data.client_metadata.unread_count = 0
 
     def handle_add_user_to_group_response(
         self, message: AddUserToGroupResponseMessage
