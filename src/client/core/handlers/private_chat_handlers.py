@@ -52,7 +52,7 @@ class PrivateChatHandler:
         logger.debug(f"Received message sent ack: {payload.server_message_id}")
 
         if payload.client_message_id and payload.server_message_id:
-            updated_message = self.app_state.confirm_sent_message(
+            updated_message = self.app_state.confirm_sent_private_message(
                 client_message_id=payload.client_message_id,
                 server_message_id=payload.server_message_id,
                 message_timestamp=payload.message_timestamp,
@@ -130,7 +130,7 @@ class PrivateChatHandler:
             )
 
             # Add the message to application state as a received message
-            self.app_state.add_message(private_message, is_sent=False)
+            self.app_state.add_private_message(private_message, is_sent=False)
 
             logger.debug(
                 f"Added received message {payload.server_message_id} to application state"
