@@ -64,9 +64,9 @@ async def handle_query_user_status_request(
     """
     Handle requests to query the status of specific users.
 
-    When target_user_ids is empty, returns ALL currently online users.
-    This enables the online user discovery flow where new users can
-    discover who is already online.
+    When target_user_ids is empty, returns status info for ALL registered users.
+    This enables the user discovery flow where users can see who is registered
+    in the system along with their online/offline status.
 
     Args:
         payload: User status query request payload
@@ -87,25 +87,44 @@ async def handle_query_user_status_request(
             )
             return
 
-        # Handle empty target_user_ids - return ALL online users
+        # Handle empty target_user_ids - return ALL registered users
         if not payload.target_user_ids or len(payload.target_user_ids) == 0:
             logger.info(
-                f"User {context.current_session.username} requesting all online users"
+                f"User {context.current_session.username} requesting all registered users"
             )
 
-            # Get all active sessions (online users)
-            all_sessions = context.session_manager.get_all_sessions()
+            # Get all registered users from database
+            all_users = await context.storage.get_all_users()
             statuses: List[UserStatusInfo] = []
 
-            for session in all_sessions:
-                if session.is_authenticated and session.user_id and session.username:
-                    # Include all online users (including the requestor themselves)
+            # Get all active sessions for quick lookup
+            all_sessions = context.session_manager.get_all_sessions()
+            active_user_sessions = {
+                session.user_id: session
+                for session in all_sessions
+                if session.is_authenticated and session.user_id
+            }
+
+            for user in all_users:
+                # Check if user has an active session
+                if str(user.user_id) in active_user_sessions:
+                    session = active_user_sessions[str(user.user_id)]
                     statuses.append(
                         UserStatusInfo(
-                            user_id=UserId(session.user_id),
-                            username=session.username,
-                            status=UserStatus.ONLINE,
-                            last_seen=datetime.now(),
+                            user_id=user.user_id,
+                            username=user.username,
+                            status=session.status or UserStatus.ONLINE,
+                            last_seen=session.last_seen,
+                        )
+                    )
+                else:
+                    # User is in database but not currently online
+                    statuses.append(
+                        UserStatusInfo(
+                            user_id=user.user_id,
+                            username=user.username,
+                            status=UserStatus.OFFLINE,
+                            last_seen=user.last_login_at,
                         )
                     )
 
@@ -117,7 +136,7 @@ async def handle_query_user_status_request(
             )
 
             logger.info(
-                f"Returned {len(statuses)} online users to {context.current_session.username}"
+                f"Returned status for {len(statuses)} registered users to {context.current_session.username}"
             )
             return
 

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Callable, Dict, Optional
 
 import streamlit as st
@@ -26,7 +26,10 @@ def format_last_seen(last_seen: Optional[datetime]) -> str:
     if not last_seen:
         return "Never online"
 
-    now = datetime.now()
+    now = datetime.now(UTC)
+    if last_seen.tzinfo is None:
+        last_seen = last_seen.replace(tzinfo=UTC)
+
     diff = now - last_seen
 
     if diff.days > 0:

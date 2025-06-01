@@ -85,7 +85,7 @@ class PrivateChatService(BaseService):
                 payload=payload,
             )
 
-            self._app_state.add_message(
+            self._app_state.add_private_message(
                 PrivateChatMessage(
                     message_id=client_message_id,
                     sender_user_id=sender_user_id,

@@ -4,6 +4,7 @@ import sys
 import time
 
 import streamlit as st
+from streamlit_autorefresh import st_autorefresh
 
 from src.client.args import get_config_overrides, parse_streamlit_arguments
 from src.client.ui.web.pages.group_chat import group_chat_page
@@ -20,7 +21,11 @@ from src.client.ui.web.utils.session import (
     initialize_session_state,
 )
 from src.common.config import ClientConfig, load_client_config
-from src.common.env import OPERATION_TIMEOUT_SECONDS
+from src.common.env import (
+    AUTO_REFRESH_INTERVAL,
+    AUTO_REFRESH_LIMIT,
+    OPERATION_TIMEOUT_SECONDS,
+)
 from src.common.logger import logger, setup_logging
 
 
@@ -113,6 +118,13 @@ def main() -> None:
 
     # Setup client core and state notifications
     setup_client_core()
+
+    st_autorefresh(
+        interval=AUTO_REFRESH_INTERVAL,
+        limit=AUTO_REFRESH_LIMIT,
+        debounce=True,
+        key="whisper-client-ui",
+    )
 
     # Clear any pending operations on each run to prevent stale state
     # Only clear operations that might have completed but weren't cleaned up
