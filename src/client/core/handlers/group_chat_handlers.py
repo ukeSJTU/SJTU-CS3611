@@ -1,0 +1,589 @@
+"""
+Group chat handlers.
+
+This module contains handlers for group chat-related operations.
+"""
+
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Union
+
+from src.client.state import GroupChatStateData, GroupClientMetadata
+from src.common.logger import logger
+from src.common.models import (
+    Group,
+    GroupChatMessage,
+    GroupChatMessageStatus,
+    GroupId,
+    GroupMember,
+    UserId,
+)
+from src.utils.protocol.messages import (
+    CreateGroupResponseMessage,
+    GetMyGroupsResponseMessage,
+    GroupChatMessageRecallNotificationMessage,
+    GroupInfoUpdatedNotificationMessage,
+    JoinGroupResponseMessage,
+    LeaveGroupResponseMessage,
+    ReceiveGroupChatMessageNotificationMessage,
+    SendGroupChatMessageAckMessage,
+    UpdateGroupInfoResponseMessage,
+    UserJoinedGroupNotificationMessage,
+    UserLeftGroupNotificationMessage,
+)
+from src.utils.protocol.payloads import (
+    CreateGroupResponsePayload,
+    GetMyGroupsResponsePayload,
+    GroupChatMessageRecallNotificationPayload,
+    GroupInfo,
+    GroupInfoUpdatedNotificationPayload,
+    JoinGroupResponsePayload,
+    LeaveGroupResponsePayload,
+    ReceiveGroupChatMessageNotificationPayload,
+    SendGroupChatMessageAckPayload,
+    UpdateGroupInfoResponsePayload,
+    UserJoinedGroupNotificationPayload,
+    UserLeftGroupNotificationPayload,
+)
+
+if TYPE_CHECKING:
+    from ...state import ApplicationState
+
+
+# Helper function to ensure we have a valid datetime object
+def ensure_datetime(timestamp: Union[str, datetime]) -> datetime:
+    """
+    Convert string timestamp to datetime if needed.
+
+    Args:
+        timestamp: String timestamp or datetime object
+
+    Returns:
+        datetime: Valid datetime object
+    """
+    if isinstance(timestamp, str):
+        # Convert string to datetime
+        # Assuming ISO format from server
+        try:
+            return datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+        except ValueError:
+            # Fallback to current time if conversion fails
+            logger.warning(
+                f"Failed to convert timestamp {timestamp} to datetime, using current time"
+            )
+            return datetime.now(UTC)
+    return timestamp
+
+
+class GroupChatHandler:
+    """Handler for group chat-related operations."""
+
+    def __init__(self, app_state: "ApplicationState") -> None:
+        """
+        Initialize the GroupChatHandler.
+
+        Args:
+            app_state: Application state instance.
+        """
+        self.app_state = app_state
+
+    def handle_create_group_response(self, message: CreateGroupResponseMessage) -> None:
+        """
+        Process group creation response.
+
+        Args:
+            message: The create group response message.
+        """
+        payload: CreateGroupResponsePayload = message.payload
+
+        if payload.success and payload.group_id and payload.group_name:
+            logger.info(
+                f"Successfully created group: {payload.group_name} (ID: {payload.group_id})"
+            )
+
+            # Create a Group object
+            group = Group(
+                group_id=GroupId(payload.group_id),
+                group_name=payload.group_name,
+                group_description=payload.group_description,
+                creator_user_id=self._get_current_user_id(),
+                created_at=ensure_datetime(message.timestamp),
+            )
+
+            # Add the group to the application state
+            self.app_state.add_or_update_group(group)
+
+            logger.debug(f"Added new group to application state: {group.group_id}")
+        else:
+            logger.error(f"Failed to create group: {payload.message}")
+            # Optionally set an error in the application state
+            self.app_state.set_error(400, f"Failed to create group: {payload.message}")
+
+    def handle_update_group_info_response(
+        self, message: UpdateGroupInfoResponseMessage
+    ) -> None:
+        """
+        Process group info update response.
+
+        Args:
+            message: The update group info response message.
+        """
+        payload: UpdateGroupInfoResponsePayload = message.payload
+
+        if payload.success and payload.group_id:
+            logger.info(
+                f"Successfully updated group {payload.group_id}: {payload.group_name}"
+            )
+
+            # Get the existing group from state if available
+            group_data = self.app_state.get_group_chat_data(GroupId(payload.group_id))
+
+            if group_data:
+                # Update group info
+                updated_group = Group(
+                    group_id=GroupId(payload.group_id),
+                    # Use existing name if new one not provided
+                    group_name=payload.group_name
+                    if payload.group_name is not None
+                    else group_data.group_info.group_name,
+                    group_description=payload.group_description
+                    or group_data.group_info.group_description,
+                    creator_user_id=group_data.group_info.creator_user_id,
+                    created_at=group_data.group_info.created_at,
+                )
+
+                # Update in application state
+                self.app_state.add_or_update_group(updated_group, group_data.members)
+
+                logger.debug(
+                    f"Updated group in application state: {updated_group.group_id}"
+                )
+            else:
+                logger.warning(f"Received update for unknown group: {payload.group_id}")
+        else:
+            logger.error(f"Failed to update group: {payload.message}")
+            # Optionally set an error in the application state
+            self.app_state.set_error(400, f"Failed to update group: {payload.message}")
+
+    def handle_group_info_updated_notification(
+        self, message: GroupInfoUpdatedNotificationMessage
+    ) -> None:
+        """
+        Process notification about group info updates.
+
+        Args:
+            message: The group info updated notification message.
+        """
+        payload: GroupInfoUpdatedNotificationPayload = message.payload
+
+        group_id = GroupId(payload.group_id)
+        group_data = self.app_state.get_group_chat_data(group_id)
+
+        if group_data:
+            # Update group info with new values
+            updated_group = Group(
+                group_id=group_id,
+                # Use existing name if new one not provided
+                group_name=payload.new_group_name
+                if payload.new_group_name is not None
+                else group_data.group_info.group_name,
+                group_description=payload.new_group_description
+                or group_data.group_info.group_description,
+                creator_user_id=group_data.group_info.creator_user_id,
+                created_at=group_data.group_info.created_at,
+            )
+
+            # Update in application state
+            self.app_state.add_or_update_group(updated_group, group_data.members)
+
+            logger.info(
+                f"Group {group_id} updated by {payload.updated_by_username} "
+                f"(ID: {payload.updated_by_user_id})"
+            )
+        else:
+            logger.warning(
+                f"Received update notification for unknown group: {group_id}"
+            )
+
+    def handle_join_group_response(self, message: JoinGroupResponseMessage) -> None:
+        """
+        Process join group response.
+
+        Args:
+            message: The join group response message.
+        """
+        payload: JoinGroupResponsePayload = message.payload
+
+        if payload.success and payload.group_id and payload.group_name:
+            logger.info(
+                f"Successfully joined group: {payload.group_name} (ID: {payload.group_id})"
+            )
+
+            # Check if we already have this group in state
+            group_id = GroupId(payload.group_id)
+            existing_group_data = self.app_state.get_group_chat_data(group_id)
+
+            if not existing_group_data:
+                # Create a basic Group object from the join response
+                group = Group(
+                    group_id=group_id,
+                    group_name=payload.group_name,
+                    group_description=None,  # We might not have this info from the join response
+                    creator_user_id=UserId(
+                        "unknown"
+                    ),  # Will be updated when we get more group info
+                    created_at=ensure_datetime(message.timestamp),
+                )
+
+                # Add the current user as a member
+                current_user_id = self._get_current_user_id()
+                members = [
+                    GroupMember(
+                        group_id=group_id,
+                        user_id=current_user_id,
+                        joined_at=ensure_datetime(message.timestamp),
+                    )
+                ]
+
+                # Add the group to the application state
+                self.app_state.add_or_update_group(group, members)
+
+                logger.debug(f"Added joined group to application state: {group_id}")
+            else:
+                logger.debug(
+                    f"Already have group {group_id} in state, not updating from join response"
+                )
+        else:
+            logger.error(f"Failed to join group: {payload.message}")
+            # Optionally set an error in the application state
+            self.app_state.set_error(400, f"Failed to join group: {payload.message}")
+
+    def handle_user_joined_group_notification(
+        self, message: UserJoinedGroupNotificationMessage
+    ) -> None:
+        """
+        Process notification about a user joining a group.
+
+        Args:
+            message: The user joined group notification message.
+        """
+        payload: UserJoinedGroupNotificationPayload = message.payload
+
+        group_id = GroupId(payload.group_id)
+        group_data = self.app_state.get_group_chat_data(group_id)
+
+        if group_data:
+            # Check if the user is already in the members list
+            if not any(
+                m.user_id == UserId(payload.joined_user_id) for m in group_data.members
+            ):
+                # Create a new member entry
+                new_member = GroupMember(
+                    group_id=group_id,
+                    user_id=UserId(payload.joined_user_id),
+                    joined_at=ensure_datetime(message.timestamp),
+                )
+
+                # Add to the members list
+                updated_members = list(group_data.members)
+                updated_members.append(new_member)
+
+                # Update the group in application state
+                self.app_state.add_or_update_group(
+                    group_data.group_info, updated_members
+                )
+
+                logger.info(
+                    f"User {payload.joined_username} (ID: {payload.joined_user_id}) "
+                    f"joined group {group_id}"
+                )
+            else:
+                logger.debug(
+                    f"User {payload.joined_user_id} already in members list for group {group_id}"
+                )
+        else:
+            logger.warning(f"Received join notification for unknown group: {group_id}")
+
+    def handle_leave_group_response(self, message: LeaveGroupResponseMessage) -> None:
+        """
+        Process leave group response.
+
+        Args:
+            message: The leave group response message.
+        """
+        payload: LeaveGroupResponsePayload = message.payload
+
+        if payload.success and payload.group_id:
+            logger.info(f"Successfully left group: {payload.group_id}")
+
+            # Remove the group from application state
+            # TODO: Decide whether to completely remove or just mark as inactive
+            # For now, we'll just log the success but keep the group data
+
+            logger.debug(f"Left group {payload.group_id}, group data remains in state")
+        else:
+            logger.error(f"Failed to leave group: {payload.message}")
+            # Optionally set an error in the application state
+            self.app_state.set_error(400, f"Failed to leave group: {payload.message}")
+
+    def handle_user_left_group_notification(
+        self, message: UserLeftGroupNotificationMessage
+    ) -> None:
+        """
+        Process notification about a user leaving a group.
+
+        Args:
+            message: The user left group notification message.
+        """
+        payload: UserLeftGroupNotificationPayload = message.payload
+
+        group_id = GroupId(payload.group_id)
+        group_data = self.app_state.get_group_chat_data(group_id)
+
+        if group_data:
+            # Remove the user from the members list
+            updated_members = [
+                m
+                for m in group_data.members
+                if m.user_id != UserId(payload.left_user_id)
+            ]
+
+            # Update the group in application state
+            self.app_state.add_or_update_group(group_data.group_info, updated_members)
+
+            logger.info(
+                f"User {payload.left_username} (ID: {payload.left_user_id}) "
+                f"left group {group_id}"
+            )
+        else:
+            logger.warning(f"Received leave notification for unknown group: {group_id}")
+
+    def handle_get_my_groups_response(
+        self, message: GetMyGroupsResponseMessage
+    ) -> None:
+        """
+        Process response with user's group list.
+
+        Args:
+            message: The get my groups response message.
+        """
+        payload: GetMyGroupsResponsePayload = message.payload
+
+        if payload.success:
+            logger.info(f"Received list of {len(payload.groups)} groups")
+
+            # Process each group in the list
+            for group_info in payload.groups:
+                self._process_group_info(group_info, message.timestamp)
+
+            logger.debug("Updated application state with groups list")
+        else:
+            logger.error("Failed to get groups list")
+            # Optionally set an error in the application state
+            self.app_state.set_error(400, "Failed to get groups list")
+
+    def handle_group_chat_message_sent_ack(
+        self, message: SendGroupChatMessageAckMessage
+    ) -> None:
+        """
+        Process group message sent acknowledgment.
+
+        Args:
+            message: The message sent acknowledgment.
+        """
+        payload: SendGroupChatMessageAckPayload = message.payload
+        logger.debug(f"Received group message sent ack: {payload.server_message_id}")
+
+        if payload.client_message_id and payload.server_message_id:
+            updated_message = self.app_state.confirm_sent_group_message(
+                client_message_id=payload.client_message_id,
+                server_message_id=payload.server_message_id,
+                message_timestamp=payload.message_server_timestamp,
+            )
+
+            if updated_message:
+                logger.info(
+                    f"Successfully confirmed and updated group message: client_id={payload.client_message_id} "
+                    f"to server_id={payload.server_message_id}"
+                )
+            else:
+                logger.warning(
+                    f"Failed to confirm group message with client_id={payload.client_message_id}. "
+                    f"It might have already been processed or not found."
+                )
+        else:
+            logger.warning(
+                f"Received ack for unknown group message: {payload.server_message_id}"
+            )
+
+    def handle_group_message_notification(
+        self, message: ReceiveGroupChatMessageNotificationMessage
+    ) -> None:
+        """
+        Process incoming group message notification.
+
+        Args:
+            message: The group message notification.
+        """
+        payload: ReceiveGroupChatMessageNotificationPayload = message.payload
+
+        logger.info(
+            f"Received group message from {payload.sender_username} in group {payload.group_id}: "
+            f"{payload.content[:20]}..."
+        )
+
+        # Create a GroupChatMessage object from the notification
+        try:
+            # Get the current user's ID from auth state
+            _current_user_id = self._get_current_user_id()
+
+            # Create the GroupChatMessage object
+            group_message = GroupChatMessage(
+                message_id=payload.server_message_id,
+                group_id=GroupId(payload.group_id),
+                sender_user_id=UserId(payload.sender_user_id),
+                content=payload.content,
+                created_at=payload.message_timestamp,
+                status=GroupChatMessageStatus.ACTIVE,  # Use proper enum
+            )
+
+            # Add the message to application state as a received message
+            self.app_state.add_group_message(group_message, is_sent=False)
+
+            logger.debug(
+                f"Added received group message {payload.server_message_id} to application state"
+            )
+
+        except Exception as e:
+            logger.error(
+                f"Error processing received group message notification: {str(e)}"
+            )
+            import traceback
+
+            logger.error(traceback.format_exc())
+
+    def handle_group_chat_message_recall_notification(
+        self, message: GroupChatMessageRecallNotificationMessage
+    ) -> None:
+        """
+        Process incoming group chat message recall notification.
+
+        Args:
+            message: The group message recall notification.
+        """
+        payload: GroupChatMessageRecallNotificationPayload = message.payload
+
+        logger.info(
+            f"Received group chat message recall notification: "
+            f"{payload.recalled_server_message_id} in group {payload.group_id}"
+        )
+
+        # TODO: Implement message recall functionality in application state
+        # This would involve marking the message as recalled in the state
+        # For now, just log the notification
+
+        logger.debug(
+            f"Message {payload.recalled_server_message_id} recalled by "
+            f"user {payload.recalled_by_user_id} at {payload.recall_timestamp}"
+        )
+
+    def _get_current_user_id(self) -> UserId:
+        """
+        Get the current user's ID from auth info.
+
+        Returns:
+            The current user's ID.
+
+        Raises:
+            ValueError: If the user is not authenticated.
+        """
+        auth_info = self.app_state.get_auth_info()
+        user_id = auth_info.get("user_id")
+
+        if not user_id:
+            logger.error("Cannot get current user ID: user not authenticated")
+            raise ValueError("User ID not available (not authenticated)")
+
+        return UserId(user_id)
+
+    def _process_group_info(
+        self, group_info: GroupInfo, timestamp: Union[str, datetime]
+    ) -> None:
+        """
+        Process a GroupInfo object from the group list response.
+
+        Args:
+            group_info: The GroupInfo object from the response.
+            timestamp: The timestamp of the message (can be string or datetime).
+        """
+        group_id = GroupId(group_info.group_id)
+        timestamp_dt = ensure_datetime(timestamp)
+
+        # Check if we already have this group in state
+        existing_group_data = self.app_state.get_group_chat_data(group_id)
+
+        if existing_group_data:
+            # Update existing group if needed
+            if existing_group_data.group_info.group_name != group_info.group_name:
+                updated_group = Group(
+                    group_id=group_id,
+                    group_name=group_info.group_name,
+                    group_description=existing_group_data.group_info.group_description,
+                    creator_user_id=existing_group_data.group_info.creator_user_id,
+                    created_at=existing_group_data.group_info.created_at,
+                )
+
+                # Update client metadata
+                client_metadata = GroupClientMetadata(
+                    unread_count=group_info.unread_count or 0,
+                    last_message_preview=group_info.last_message_snippet,
+                )
+
+                # Update in application state
+                # Note: We keep the existing members list
+                existing_group_data.group_info = updated_group
+                existing_group_data.client_metadata = client_metadata
+                self.app_state.add_or_update_group(
+                    updated_group, existing_group_data.members
+                )
+
+                logger.debug(f"Updated existing group in state: {group_id}")
+        else:
+            # Create a basic Group object from the group info
+            new_group = Group(
+                group_id=group_id,
+                group_name=group_info.group_name,
+                group_description=None,  # Not available in group list response
+                creator_user_id=UserId(
+                    "unknown"
+                ),  # Will be updated when we get more group info
+                created_at=timestamp_dt,
+            )
+
+            # Add the current user as a member
+            current_user_id = self._get_current_user_id()
+            members = [
+                GroupMember(
+                    group_id=group_id,
+                    user_id=current_user_id,
+                    joined_at=timestamp_dt,
+                )
+            ]
+
+            # Create client metadata
+            client_metadata = GroupClientMetadata(
+                unread_count=group_info.unread_count or 0,
+                last_message_preview=group_info.last_message_snippet,
+            )
+
+            # Create the group state data
+            _group_state_data = GroupChatStateData(
+                group_info=new_group,
+                members=members,
+                messages=[],
+                client_metadata=client_metadata,
+            )
+
+            # Add to application state
+            self.app_state.add_or_update_group(new_group, members)
+
+            logger.debug(f"Added new group to state from groups list: {group_id}")
