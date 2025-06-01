@@ -85,17 +85,47 @@ def handle_state_notification(
         logger.info(f"User status batch update: {len(data) if data else 0} users")
         # Batch user status update
 
-    elif notification_type == NotificationType.MESSAGE_RECEIVED:
-        logger.info("New message received")
+    # Private chat notifications
+    elif notification_type == NotificationType.PRIVATE_MESSAGE_RECEIVED:
+        logger.info("New private message received")
 
-    elif notification_type == NotificationType.MESSAGE_SENT:
-        logger.info("Message sent successfully")
+    elif notification_type == NotificationType.PRIVATE_MESSAGE_SENT:
+        logger.info("Private message sent")
 
-    elif notification_type == NotificationType.MESSAGE_SENT_ACK:
-        logger.info("Message acknowledged by server successfully")
+    elif notification_type == NotificationType.PRIVATE_MESSAGE_SENT_ACK:
+        logger.info("Private message acknowledged by server")
 
-    elif notification_type == NotificationType.CONVERSATION_UPDATED:
-        logger.info("Conversation updated")
+    elif notification_type == NotificationType.PRIVATE_MESSAGE_DELETED:
+        logger.info("Private message deleted")
+
+    elif notification_type == NotificationType.PRIVATE_CONVERSATION_UPDATED:
+        logger.info("Private conversation updated")
+
+    # Group chat notifications
+    elif notification_type == NotificationType.GROUP_CHAT_CREATED:
+        logger.info("Group chat created")
+
+    elif notification_type == NotificationType.GROUP_CHAT_UPDATED:
+        logger.info("Group chat information updated")
+
+    elif notification_type == NotificationType.GROUP_MESSAGE_RECEIVED:
+        logger.info("New group message received")
+
+    elif notification_type == NotificationType.GROUP_MESSAGE_SENT:
+        logger.info("Group message sent")
+
+    elif notification_type == NotificationType.GROUP_MESSAGE_SENT_ACK:
+        logger.info("Group message acknowledged by server")
+
+    elif notification_type == NotificationType.GROUP_MEMBER_ADDED:
+        logger.info("Group member added")
+
+    elif notification_type == NotificationType.GROUP_MEMBER_REMOVED:
+        logger.info("Group member removed")
+
+    # Error notifications
+    elif notification_type == NotificationType.ERROR_OCCURRED:
+        logger.error(f"Error occurred: {data}")
 
     else:
         logger.debug(f"Received notification: {notification_type} with data: {data}")
@@ -156,17 +186,34 @@ def check_user_status_updates() -> None:
 
 
 def check_message_updates() -> None:
-    """Check for new messages and update UI accordingly."""
+    """
+    Check for new messages and update UI accordingly.
+
+    This function monitors both private and group messages.
+    """
     if not st.session_state.app_state:
         return
 
-    # Get current conversation count
-    current_count = len(st.session_state.app_state.get_conversations_list())
-    last_count = st.session_state.get("last_message_count", 0)
+    # Get current private conversation count
+    private_count = len(st.session_state.app_state.get_all_private_chats_metadata())
+    last_private_count = st.session_state.get("last_private_message_count", 0)
 
-    if current_count != last_count:
-        st.session_state.last_message_count = current_count
-        logger.info(f"Message count changed: {current_count}")
-        # If we're in chat view, refresh to show new messages
-        if st.session_state.view_mode == "chat":
+    # Get current group conversation count
+    group_count = len(st.session_state.app_state.get_all_group_chats_data())
+    last_group_count = st.session_state.get("last_group_message_count", 0)
+
+    # Check if anything changed
+    if private_count != last_private_count or group_count != last_group_count:
+        st.session_state.last_private_message_count = private_count
+        st.session_state.last_group_message_count = group_count
+
+        logger.info(
+            f"Message counts changed: private={private_count}, group={group_count}"
+        )
+
+        # If we're in a chat view, refresh to show new messages
+        if (
+            st.session_state.get("selected_chat_id") is not None
+            or st.session_state.get("selected_group_id") is not None
+        ):
             st.rerun()
