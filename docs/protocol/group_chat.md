@@ -488,6 +488,240 @@ TODO: 添加 MLS 加密方案的改进版
     | `last_message_snippet` | string | 是 | 最后一条消息摘要 |
     | `unread_count` | int | 是 | 未读消息数（仅当查询特定用户时可用） |
 
+### 5.1.6. 添加用户到群组 (Add User to Group)
+
+群组管理员或具有相应权限的用户将另一用户添加到群组。
+
+-   **`ADD_USER_TO_GROUP_REQUEST` (Client -> Server)**
+
+    -   消息类型 ID (type string): `"ADD_USER_TO_GROUP_REQUEST"`
+    -   消息类型数字 ID: `520`
+
+    **JSON 示例:**
+
+    ```json
+    {
+        "message_id": "add_user_req_001",
+        "type": "ADD_USER_TO_GROUP_REQUEST",
+        "timestamp": "2025-05-30T14:00:00Z",
+        "token": "admin_user_session_token",
+        "correlation_id": null,
+        "payload": {
+            "group_id": "grp_uuid_123",
+            "user_id": "usr_target_002"
+        }
+    }
+    ```
+
+    **Payload 参数:**
+    | 字段名 | 类型 | 可选 | 描述 | 示例 |
+    | ---------- | ------ | ---- | ------------------------- | ---------------- |
+    | `group_id` | string | 否 | 目标群组的 ID | `"grp_uuid_123"` |
+    | `user_id` | string | 否 | 要添加到群组的用户 ID | `"usr_target_002"` |
+
+-   **`ADD_USER_TO_GROUP_RESPONSE` (Server -> Client)**
+
+    -   消息类型 ID (type string): `"ADD_USER_TO_GROUP_RESPONSE"`
+    -   消息类型数字 ID: `521`
+
+    **JSON 示例 (成功):**
+
+    ```json
+    {
+        "message_id": "add_user_resp_001",
+        "type": "ADD_USER_TO_GROUP_RESPONSE",
+        "timestamp": "2025-05-30T14:00:01Z",
+        "token": null,
+        "correlation_id": "add_user_req_001",
+        "payload": {
+            "success": true,
+            "message": "User successfully added to group",
+            "group_id": "grp_uuid_123",
+            "user_id": "usr_target_002"
+        }
+    }
+    ```
+
+    **JSON 示例 (失败):**
+
+    ```json
+    {
+        "message_id": "add_user_resp_002",
+        "type": "ADD_USER_TO_GROUP_RESPONSE",
+        "timestamp": "2025-05-30T14:00:01Z",
+        "token": null,
+        "correlation_id": "add_user_req_002",
+        "payload": {
+            "success": false,
+            "message": "Permission denied or user already in group",
+            "group_id": "grp_uuid_123",
+            "user_id": "usr_target_002"
+        }
+    }
+    ```
+
+    **Payload 参数:**
+    | 字段名 | 类型 | 可选 | 描述 | 示例 |
+    | ---------- | ------- | ---- | ------------------------------ | ------------------------------ |
+    | `success` | boolean | 否 | 操作是否成功 | `true` |
+    | `message` | string | 否 | 操作结果信息 | `"用户成功添加到群组"` |
+    | `group_id` | string | 否 | 群组 ID | `"grp_uuid_123"` |
+    | `user_id` | string | 否 | 被添加的用户 ID | `"usr_target_002"` |
+
+-   **`USER_ADDED_TO_GROUP_NOTIFICATION` (Server -> Group Members + Added User)**
+
+    -   消息类型 ID (type string): `"USER_ADDED_TO_GROUP_NOTIFICATION"`
+    -   消息类型数字 ID: `522`
+
+    **JSON 示例:**
+
+    ```json
+    {
+        "message_id": "user_added_ntf_001",
+        "type": "USER_ADDED_TO_GROUP_NOTIFICATION",
+        "timestamp": "2025-05-30T14:00:02Z",
+        "token": null,
+        "correlation_id": null,
+        "payload": {
+            "group_id": "grp_uuid_123",
+            "group_name": "Advanced Tech Group",
+            "added_user_id": "usr_target_002",
+            "added_username": "New Member Alice",
+            "added_by_user_id": "usr_admin_001",
+            "added_by_username": "Admin John"
+        }
+    }
+    ```
+
+    **Payload 参数:**
+    | 字段名 | 类型 | 可选 | 描述 | 示例 |
+    | ------------------ | ------ | ---- | -------------------- | ------------------------- |
+    | `group_id` | string | 否 | 群组 ID | `"grp_uuid_123"` |
+    | `group_name` | string | 否 | 群组名称 | `"技术交流小组"` |
+    | `added_user_id` | string | 否 | 被添加用户的 ID | `"usr_target_002"` |
+    | `added_username` | string | 否 | 被添加用户的用户名 | `"新成员小爱"` |
+    | `added_by_user_id` | string | 否 | 执行添加操作的用户 ID | `"usr_admin_001"` |
+    | `added_by_username` | string | 否 | 执行添加操作的用户名 | `"管理员张三"` |
+
+### 5.1.7. 从群组移除用户 (Remove User from Group)
+
+群组管理员将用户从群组中移除。这与用户主动退出群组不同，因为它是由管理员或其他具有权限的用户发起的。
+
+-   **`REMOVE_USER_FROM_GROUP_REQUEST` (Client -> Server)**
+
+    -   消息类型 ID (type string): `"REMOVE_USER_FROM_GROUP_REQUEST"`
+    -   消息类型数字 ID: `523`
+
+    **JSON 示例:**
+
+    ```json
+    {
+        "message_id": "remove_user_req_001",
+        "type": "REMOVE_USER_FROM_GROUP_REQUEST",
+        "timestamp": "2025-05-30T15:00:00Z",
+        "token": "admin_user_session_token",
+        "correlation_id": null,
+        "payload": {
+            "group_id": "grp_uuid_123",
+            "user_id": "usr_target_003",
+            "reason": "Violation of group rules"
+        }
+    }
+    ```
+
+    **Payload 参数:**
+    | 字段名 | 类型 | 可选 | 描述 | 示例 |
+    | ---------- | ------ | ---- | ----------------------- | ------------------------ |
+    | `group_id` | string | 否 | 群组 ID | `"grp_uuid_123"` |
+    | `user_id` | string | 否 | 要移除的用户 ID | `"usr_target_003"` |
+    | `reason` | string | 是 | 移除用户的原因（可选） | `"违反群组规则"` |
+
+-   **`REMOVE_USER_FROM_GROUP_RESPONSE` (Server -> Client)**
+
+    -   消息类型 ID (type string): `"REMOVE_USER_FROM_GROUP_RESPONSE"`
+    -   消息类型数字 ID: `524`
+
+    **JSON 示例 (成功):**
+
+    ```json
+    {
+        "message_id": "remove_user_resp_001",
+        "type": "REMOVE_USER_FROM_GROUP_RESPONSE",
+        "timestamp": "2025-05-30T15:00:01Z",
+        "token": null,
+        "correlation_id": "remove_user_req_001",
+        "payload": {
+            "success": true,
+            "message": "User successfully removed from group",
+            "group_id": "grp_uuid_123",
+            "user_id": "usr_target_003"
+        }
+    }
+    ```
+
+    **JSON 示例 (失败):**
+
+    ```json
+    {
+        "message_id": "remove_user_resp_002",
+        "type": "REMOVE_USER_FROM_GROUP_RESPONSE",
+        "timestamp": "2025-05-30T15:00:01Z",
+        "token": null,
+        "correlation_id": "remove_user_req_002",
+        "payload": {
+            "success": false,
+            "message": "Permission denied or user not in group",
+            "group_id": "grp_uuid_123",
+            "user_id": "usr_target_003"
+        }
+    }
+    ```
+
+    **Payload 参数:**
+    | 字段名 | 类型 | 可选 | 描述 | 示例 |
+    | ---------- | ------- | ---- | ------------------------------ | ------------------------------ |
+    | `success` | boolean | 否 | 操作是否成功 | `true` |
+    | `message` | string | 否 | 操作结果信息 | `"用户成功从群组移除"` |
+    | `group_id` | string | 否 | 群组 ID | `"grp_uuid_123"` |
+    | `user_id` | string | 否 | 被移除的用户 ID | `"usr_target_003"` |
+
+-   **`USER_REMOVED_FROM_GROUP_NOTIFICATION` (Server -> Group Members + Removed User)**
+
+    -   消息类型 ID (type string): `"USER_REMOVED_FROM_GROUP_NOTIFICATION"`
+    -   消息类型数字 ID: `525`
+
+    **JSON 示例:**
+
+    ```json
+    {
+        "message_id": "user_removed_ntf_001",
+        "type": "USER_REMOVED_FROM_GROUP_NOTIFICATION",
+        "timestamp": "2025-05-30T15:00:02Z",
+        "token": null,
+        "correlation_id": null,
+        "payload": {
+            "group_id": "grp_uuid_123",
+            "group_name": "Advanced Tech Group",
+            "removed_user_id": "usr_target_003",
+            "removed_username": "Former Member Dave",
+            "removed_by_user_id": "usr_admin_001",
+            "removed_by_username": "Admin John",
+            "reason": "Violation of group rules"
+        }
+    }
+    ```
+
+    **Payload 参数:**
+    | 字段名 | 类型 | 可选 | 描述 | 示例 |
+    | -------------------- | ------ | ---- | ----------------------- | ------------------------ |
+    | `group_id` | string | 否 | 群组 ID | `"grp_uuid_123"` |
+    | `group_name` | string | 否 | 群组名称 | `"技术交流小组"` |
+    | `removed_user_id` | string | 否 | 被移除用户的 ID | `"usr_target_003"` |
+    | `removed_username` | string | 否 | 被移除用户的用户名 | `"前成员小王"` |
+    | `removed_by_user_id` | string | 否 | 执行移除操作的用户 ID | `"usr_admin_001"` |
+    | `removed_by_username` | string | 否 | 执行移除操作的用户名 | `"管理员张三"` |
+    | `reason` | string | 是 | 移除用户的原因（可选） | `"违反群组规则"` |
+
 ---
 
 ## 5.2. 消息收发 (Message Handling)
