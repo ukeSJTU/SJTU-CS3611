@@ -567,6 +567,16 @@ class IStorage(ABC):
         """
         pass
 
+    @abstractmethod
+    async def get_all_groups(self) -> List[dict]:
+        """
+        Get all groups on the server with basic info.
+
+        Returns:
+            List of dictionaries containing group info
+        """
+        pass
+
     # --- Group Member Operations ---
     @abstractmethod
     async def add_group_member(
@@ -1257,6 +1267,22 @@ class DatabaseStorageService(IStorage):
                 return await get_groups_for_user(db, user_id)
         except Exception as e:
             logger.error(f"Error getting groups for user {user_id}: {str(e)}")
+            return []
+
+    async def get_all_groups(self) -> List[dict]:
+        """
+        Get all groups on the server with basic info.
+
+        Returns:
+            List of dictionaries containing group info
+        """
+        try:
+            async with aiosqlite.connect(self.db_path) as db:
+                from .group import get_all_groups
+
+                return await get_all_groups(db)
+        except Exception as e:
+            logger.error(f"Error getting all groups: {str(e)}")
             return []
 
     # --- Group Member Operations ---

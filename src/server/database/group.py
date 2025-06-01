@@ -203,6 +203,46 @@ async def get_groups_for_user(db: aiosqlite.Connection, user_id: UserId) -> List
         return []
 
 
+async def get_all_groups(db: aiosqlite.Connection) -> List[dict]:
+    """
+    Get all groups on the server with basic info.
+
+    Args:
+        db: Database connection
+
+    Returns:
+        List of dictionaries containing group info
+    """
+    try:
+        cursor = await db.execute(
+            """
+            SELECT g.group_id, g.group_name, g.group_description,
+                   (SELECT content FROM group_chat_messages gcm 
+                    WHERE gcm.group_id = g.group_id AND gcm.status = 'ACTIVE'
+                    ORDER BY gcm.created_at DESC LIMIT 1) as last_message_snippet
+            FROM groups g
+            ORDER BY g.group_name
+            """,
+        )
+        rows = await cursor.fetchall()
+
+        groups = []
+        for row in rows:
+            groups.append(
+                {
+                    "group_id": row[0],
+                    "group_name": row[1],
+                    "group_description": row[2],
+                    "last_message_snippet": row[3] or "",
+                }
+            )
+
+        return groups
+    except Exception as e:
+        logger.error(f"Error getting all groups: {str(e)}")
+        return []
+
+
 # --- Group Member Operations ---
 
 
