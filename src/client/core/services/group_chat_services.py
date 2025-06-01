@@ -5,16 +5,11 @@ from typing import Optional
 from src.client.core.connection import ConnectionManager
 from src.client.state import ApplicationState
 from src.common.logger import logger
-from src.common.models import (
-    GroupChatMessage,
-    GroupChatMessageStatus,
-    GroupId,
-    UserId,
-)
+from src.common.models import GroupChatMessage, GroupChatMessageStatus, GroupId, UserId
 from src.utils.protocol.enums import MessageType
 from src.utils.protocol.messages import (
     CreateGroupRequestMessage,
-    GetMyGroupsRequestMessage,
+    GetGroupsRequestMessage,
     JoinGroupRequestMessage,
     LeaveGroupRequestMessage,
     SendGroupChatMessageRequestMessage,
@@ -22,7 +17,7 @@ from src.utils.protocol.messages import (
 )
 from src.utils.protocol.payloads import (
     CreateGroupRequestPayload,
-    GetMyGroupsRequestPayload,
+    GetGroupsRequestPayload,
     JoinGroupRequestPayload,
     LeaveGroupRequestPayload,
     SendGroupChatMessageRequestPayload,
@@ -262,10 +257,10 @@ class GroupChatService(BaseService):
             return False
 
         try:
-            payload = GetMyGroupsRequestPayload()
+            payload = GetGroupsRequestPayload()
 
-            envelope = GetMyGroupsRequestMessage(
-                type=MessageType.GET_MY_GROUPS_REQUEST,
+            envelope = GetGroupsRequestMessage(
+                type=MessageType.GET_GROUPS_REQUEST,
                 payload=payload,
             )
 
@@ -274,6 +269,52 @@ class GroupChatService(BaseService):
                 logger.info("GroupChatService: Sent get my groups request")
             else:
                 logger.error("GroupChatService: Failed to send get my groups request")
+
+            return success
+
+        except Exception as e:
+            logger.error(f"GroupChatService: Error getting groups: {e}")
+            return False
+
+    def get_groups(self, get_all: bool = False, user_id: Optional[str] = None) -> bool:
+        """
+        Request a list of groups based on parameters.
+
+        Args:
+            get_all: If True, request all groups on the server
+            user_id: If provided, request groups for this specific user
+
+        If neither parameter is provided, returns the current user's groups.
+
+        Returns:
+            bool: True if request was sent successfully
+        """
+        if not self.is_connected:
+            logger.error(
+                "GroupChatService: Cannot get groups - not connected to server"
+            )
+            return False
+
+        if not self._app_state.is_authenticated():
+            logger.error("GroupChatService: Cannot get groups - user not authenticated")
+            return False
+
+        try:
+            payload = GetGroupsRequestPayload(
+                get_all=get_all if get_all else None,
+                user_id=user_id if user_id else None,
+            )
+
+            envelope = GetGroupsRequestMessage(
+                type=MessageType.GET_GROUPS_REQUEST,
+                payload=payload,
+            )
+
+            success = self._connection_manager.send_message(envelope)
+            if success:
+                logger.info("GroupChatService: Sent get groups request")
+            else:
+                logger.error("GroupChatService: Failed to send get groups request")
 
             return success
 
