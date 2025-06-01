@@ -23,9 +23,6 @@ htmlcov/
 chat_server.db
 *.db
 
-# Mermaid images
-docs/sequences/images/*
-
 # System files
 .DS_Store
 *.swp
