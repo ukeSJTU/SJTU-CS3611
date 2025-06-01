@@ -1,13 +1,17 @@
 # Makefile to generate PNG images from Mermaid charts in markdown files
 
-# Configuration variables
+# Configuration variables (can be overridden from command line)
+# Usage examples:
+# make all THEME=default
+# make sequences SCALE=2 BACKGROUND=white
+# make architect THEME=dark SCALE=4 BACKGROUND=black
 MMDC = mmdc
 DOCS_DIR = ../docs
 SEQUENCES_DIR = $(DOCS_DIR)/sequences
 ASSETS_DIR = $(DOCS_DIR)/assets
-THEME = forest
-SCALE = 3
-BACKGROUND = transparent
+THEME ?= forest
+SCALE ?= 3
+BACKGROUND ?= transparent
 
 # Find all markdown files in the directories
 SEQUENCE_MD_FILES = $(wildcard $(SEQUENCES_DIR)/*.md)
@@ -32,12 +36,14 @@ architect: $(ARCHITECT_PNG_FILES)
 $(ASSETS_DIR)/sequences_%.png: $(SEQUENCES_DIR)/%.md
 	@mkdir -p $(ASSETS_DIR)
 	@echo "Generating $@ from $<..."
+	@echo "  Using THEME=$(THEME), SCALE=$(SCALE), BACKGROUND=$(BACKGROUND)"
 	@$(MMDC) -i $< -o $@ -b $(BACKGROUND) -t $(THEME) -s $(SCALE)
 
 # Rule to generate PNG from architect markdown file
 $(ASSETS_DIR)/architect.png: $(DOCS_DIR)/architect.md
 	@mkdir -p $(ASSETS_DIR)
 	@echo "Generating $@ from $<..."
+	@echo "  Using THEME=$(THEME), SCALE=$(SCALE), BACKGROUND=$(BACKGROUND)"
 	@$(MMDC) -i $< -o $@ -b $(BACKGROUND) -t $(THEME) -s $(SCALE)
 
 # Clean target to remove all generated PNG files
@@ -57,6 +63,10 @@ list:
 	@for file in $(SEQUENCE_PNG_FILES); do echo "    $$file"; done
 	@echo "  Architect PNG:"
 	@echo "    $(ARCHITECT_PNG_FILES)"
+	@echo "Current settings:"
+	@echo "  THEME      = $(THEME)"
+	@echo "  SCALE      = $(SCALE)"
+	@echo "  BACKGROUND = $(BACKGROUND)"
 
 # Help target
 help:
@@ -70,13 +80,14 @@ help:
 	@echo "  list      - List all markdown files that would be processed"
 	@echo "  help      - Display this help message"
 	@echo ""
-	@echo "Configuration:"
-	@echo "  MMDC       = $(MMDC)"
-	@echo "  DOCS_DIR   = $(DOCS_DIR)"
-	@echo "  SEQUENCES_DIR = $(SEQUENCES_DIR)"
-	@echo "  ASSETS_DIR = $(ASSETS_DIR)"
-	@echo "  THEME      = $(THEME)"
-	@echo "  SCALE      = $(SCALE)"
-	@echo "  BACKGROUND = $(BACKGROUND)"
+	@echo "Configuration (can be overridden from command line):"
+	@echo "  THEME      = $(THEME)  (available: default, forest, dark, neutral)"
+	@echo "  SCALE      = $(SCALE)  (recommended: 1-5)"
+	@echo "  BACKGROUND = $(BACKGROUND)  (e.g., transparent, white, #f8f8f8, etc.)"
+	@echo ""
+	@echo "Examples:"
+	@echo "  make all THEME=dark"
+	@echo "  make sequences SCALE=2 BACKGROUND=white"
+	@echo "  make architect THEME=default SCALE=4 BACKGROUND=#f0f0f0"
 
 .PHONY: all sequences architect clean list help 
