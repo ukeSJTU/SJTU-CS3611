@@ -6,6 +6,10 @@ import aiosqlite
 
 from src.common.logger import logger
 from src.common.models import (
+    Group,
+    GroupChatMessage,
+    GroupId,
+    GroupMember,
     MessageContent,
     OneTimePreKeyId,
     OTPKeyStatus,
@@ -486,6 +490,205 @@ class IStorage(ABC):
         """
         pass
 
+    # --- Group Operations ---
+    @abstractmethod
+    async def create_group(
+        self,
+        group_name: str,
+        creator_user_id: UserId,
+        group_description: Optional[str] = None,
+    ) -> Optional[Group]:
+        """
+        Create a new group with the given name and creator.
+
+        Args:
+            group_name: Name of the group
+            creator_user_id: User ID of the group creator
+            group_description: Optional description of the group
+
+        Returns:
+            Group model if successful, None otherwise
+        """
+        pass
+
+    @abstractmethod
+    async def get_group_by_id(self, group_id: GroupId) -> Optional[Group]:
+        """
+        Retrieve a group by its group_id.
+
+        Args:
+            group_id: Group ID to look up
+
+        Returns:
+            Group model if found, None otherwise
+        """
+        pass
+
+    @abstractmethod
+    async def update_group_info(
+        self,
+        group_id: GroupId,
+        group_name: Optional[str] = None,
+        group_description: Optional[str] = None,
+    ) -> bool:
+        """
+        Update group information.
+
+        Args:
+            group_id: Group ID to update
+            group_name: New group name (if provided)
+            group_description: New group description (if provided)
+
+        Returns:
+            True if successful, False otherwise
+        """
+        pass
+
+    @abstractmethod
+    async def get_groups_for_user(self, user_id: UserId) -> List[dict]:
+        """
+        Get all groups that a user is a member of with basic info.
+
+        Args:
+            user_id: User ID to get groups for
+
+        Returns:
+            List of dictionaries containing group info
+        """
+        pass
+
+    # --- Group Member Operations ---
+    @abstractmethod
+    async def add_group_member(
+        self, group_id: GroupId, user_id: UserId
+    ) -> Optional[GroupMember]:
+        """
+        Add a user to a group.
+
+        Args:
+            group_id: Group ID to add user to
+            user_id: User ID to add
+
+        Returns:
+            GroupMember model if successful, None otherwise
+        """
+        pass
+
+    @abstractmethod
+    async def remove_group_member(self, group_id: GroupId, user_id: UserId) -> bool:
+        """
+        Remove a user from a group.
+
+        Args:
+            group_id: Group ID to remove user from
+            user_id: User ID to remove
+
+        Returns:
+            True if successful, False otherwise
+        """
+        pass
+
+    @abstractmethod
+    async def is_user_in_group(self, group_id: GroupId, user_id: UserId) -> bool:
+        """
+        Check if a user is a member of a group.
+
+        Args:
+            group_id: Group ID to check
+            user_id: User ID to check
+
+        Returns:
+            True if user is in group, False otherwise
+        """
+        pass
+
+    @abstractmethod
+    async def get_group_members(self, group_id: GroupId) -> List[GroupMember]:
+        """
+        Get all members of a group.
+
+        Args:
+            group_id: Group ID to get members for
+
+        Returns:
+            List of GroupMember models
+        """
+        pass
+
+    # --- Group Chat Message Operations ---
+    @abstractmethod
+    async def create_group_chat_message(
+        self,
+        group_id: GroupId,
+        sender_user_id: UserId,
+        content: str,
+        message_id: Optional[str] = None,
+    ) -> Optional[GroupChatMessage]:
+        """
+        Create a new group chat message.
+
+        Args:
+            group_id: Group ID where the message is sent
+            sender_user_id: User ID of the sender
+            content: Text content of the message
+            message_id: Optional message ID (generated if not provided)
+
+        Returns:
+            GroupChatMessage model if successful, None otherwise
+        """
+        pass
+
+    @abstractmethod
+    async def get_group_chat_message_by_id(
+        self, message_id: str
+    ) -> Optional[GroupChatMessage]:
+        """
+        Retrieve a group chat message by its message ID.
+
+        Args:
+            message_id: Message ID to look up
+
+        Returns:
+            GroupChatMessage model if found, None otherwise
+        """
+        pass
+
+    @abstractmethod
+    async def recall_group_chat_message(self, message_id: str, user_id: UserId) -> bool:
+        """
+        Recall a group chat message (mark as recalled).
+
+        Args:
+            message_id: Message ID to recall
+            user_id: User ID requesting the recall (must be the sender)
+
+        Returns:
+            True if successful, False otherwise
+        """
+        pass
+
+    @abstractmethod
+    async def get_group_chat_messages(
+        self,
+        group_id: GroupId,
+        limit: Optional[int] = None,
+        offset: Optional[int] = None,
+        before_timestamp: Optional[datetime] = None,
+    ) -> List[GroupChatMessage]:
+        """
+        Retrieve group chat messages for a group.
+
+        Args:
+            group_id: Group ID to get messages for
+            limit: Optional limit on number of messages returned
+            offset: Optional offset for pagination
+            before_timestamp: Optional timestamp to get messages before this time
+
+        Returns:
+            List of GroupChatMessage models
+        """
+        pass
+
 
 class DatabaseStorageService(IStorage):
     """
@@ -940,4 +1143,289 @@ class DatabaseStorageService(IStorage):
                 )
         except Exception as e:
             logger.error(f"Error getting recent conversations for user: {str(e)}")
+            return []
+
+    # --- Group Operations ---
+    async def create_group(
+        self,
+        group_name: str,
+        creator_user_id: UserId,
+        group_description: Optional[str] = None,
+    ) -> Optional[Group]:
+        """
+        Create a new group with the given name and creator.
+
+        Args:
+            group_name: Name of the group
+            creator_user_id: User ID of the group creator
+            group_description: Optional description of the group
+
+        Returns:
+            Group model if successful, None otherwise
+        """
+        try:
+            async with aiosqlite.connect(self.db_path) as db:
+                from .group import create_group
+
+                return await create_group(
+                    db, group_name, creator_user_id, group_description
+                )
+        except Exception as e:
+            logger.error(f"Error creating group: {str(e)}")
+            return None
+
+    async def get_group_by_id(self, group_id: GroupId) -> Optional[Group]:
+        """
+        Retrieve a group by its group_id.
+
+        Args:
+            group_id: Group ID to look up
+
+        Returns:
+            Group model if found, None otherwise
+        """
+        try:
+            async with aiosqlite.connect(self.db_path) as db:
+                from .group import get_group_by_id
+
+                return await get_group_by_id(db, group_id)
+        except Exception as e:
+            logger.error(f"Error getting group by ID {group_id}: {str(e)}")
+            return None
+
+    async def update_group_info(
+        self,
+        group_id: GroupId,
+        group_name: Optional[str] = None,
+        group_description: Optional[str] = None,
+    ) -> bool:
+        """
+        Update group information.
+
+        Args:
+            group_id: Group ID to update
+            group_name: New group name (if provided)
+            group_description: New group description (if provided)
+
+        Returns:
+            True if successful, False otherwise
+        """
+        try:
+            async with aiosqlite.connect(self.db_path) as db:
+                from .group import update_group_info
+
+                return await update_group_info(
+                    db, group_id, group_name, group_description
+                )
+        except Exception as e:
+            logger.error(f"Error updating group {group_id}: {str(e)}")
+            return False
+
+    async def get_groups_for_user(self, user_id: UserId) -> List[dict]:
+        """
+        Get all groups that a user is a member of with basic info.
+
+        Args:
+            user_id: User ID to get groups for
+
+        Returns:
+            List of dictionaries containing group info
+        """
+        try:
+            async with aiosqlite.connect(self.db_path) as db:
+                from .group import get_groups_for_user
+
+                return await get_groups_for_user(db, user_id)
+        except Exception as e:
+            logger.error(f"Error getting groups for user {user_id}: {str(e)}")
+            return []
+
+    # --- Group Member Operations ---
+    async def add_group_member(
+        self, group_id: GroupId, user_id: UserId
+    ) -> Optional[GroupMember]:
+        """
+        Add a user to a group.
+
+        Args:
+            group_id: Group ID to add user to
+            user_id: User ID to add
+
+        Returns:
+            GroupMember model if successful, None otherwise
+        """
+        try:
+            async with aiosqlite.connect(self.db_path) as db:
+                from .group import add_group_member
+
+                return await add_group_member(db, group_id, user_id)
+        except Exception as e:
+            logger.error(f"Error adding user {user_id} to group {group_id}: {str(e)}")
+            return None
+
+    async def remove_group_member(self, group_id: GroupId, user_id: UserId) -> bool:
+        """
+        Remove a user from a group.
+
+        Args:
+            group_id: Group ID to remove user from
+            user_id: User ID to remove
+
+        Returns:
+            True if successful, False otherwise
+        """
+        try:
+            async with aiosqlite.connect(self.db_path) as db:
+                from .group import remove_group_member
+
+                return await remove_group_member(db, group_id, user_id)
+        except Exception as e:
+            logger.error(
+                f"Error removing user {user_id} from group {group_id}: {str(e)}"
+            )
+            return False
+
+    async def is_user_in_group(self, group_id: GroupId, user_id: UserId) -> bool:
+        """
+        Check if a user is a member of a group.
+
+        Args:
+            group_id: Group ID to check
+            user_id: User ID to check
+
+        Returns:
+            True if user is in group, False otherwise
+        """
+        try:
+            async with aiosqlite.connect(self.db_path) as db:
+                from .group import is_user_in_group
+
+                return await is_user_in_group(db, group_id, user_id)
+        except Exception as e:
+            logger.error(f"Error checking user {user_id} in group {group_id}: {str(e)}")
+            return False
+
+    async def get_group_members(self, group_id: GroupId) -> List[GroupMember]:
+        """
+        Get all members of a group.
+
+        Args:
+            group_id: Group ID to get members for
+
+        Returns:
+            List of GroupMember models
+        """
+        try:
+            async with aiosqlite.connect(self.db_path) as db:
+                from .group import get_group_members
+
+                return await get_group_members(db, group_id)
+        except Exception as e:
+            logger.error(f"Error getting members for group {group_id}: {str(e)}")
+            return []
+
+    # --- Group Chat Message Operations ---
+    async def create_group_chat_message(
+        self,
+        group_id: GroupId,
+        sender_user_id: UserId,
+        content: str,
+        message_id: Optional[str] = None,
+    ) -> Optional[GroupChatMessage]:
+        """
+        Create a new group chat message.
+
+        Args:
+            group_id: Group ID where the message is sent
+            sender_user_id: User ID of the sender
+            content: Text content of the message
+            message_id: Optional message ID (generated if not provided)
+
+        Returns:
+            GroupChatMessage model if successful, None otherwise
+        """
+        try:
+            async with aiosqlite.connect(self.db_path) as db:
+                from .group import create_group_chat_message
+
+                return await create_group_chat_message(
+                    db, group_id, sender_user_id, content, message_id
+                )
+        except Exception as e:
+            logger.error(f"Error creating group chat message: {str(e)}")
+            return None
+
+    async def get_group_chat_message_by_id(
+        self, message_id: str
+    ) -> Optional[GroupChatMessage]:
+        """
+        Retrieve a group chat message by its message ID.
+
+        Args:
+            message_id: Message ID to look up
+
+        Returns:
+            GroupChatMessage model if found, None otherwise
+        """
+        try:
+            async with aiosqlite.connect(self.db_path) as db:
+                from .group import get_group_chat_message_by_id
+
+                return await get_group_chat_message_by_id(db, message_id)
+        except Exception as e:
+            logger.error(
+                f"Error getting group chat message by ID {message_id}: {str(e)}"
+            )
+            return None
+
+    async def recall_group_chat_message(self, message_id: str, user_id: UserId) -> bool:
+        """
+        Recall a group chat message (mark as recalled).
+
+        Args:
+            message_id: Message ID to recall
+            user_id: User ID requesting the recall (must be the sender)
+
+        Returns:
+            True if successful, False otherwise
+        """
+        try:
+            async with aiosqlite.connect(self.db_path) as db:
+                from .group import recall_group_chat_message
+
+                return await recall_group_chat_message(db, message_id, user_id)
+        except Exception as e:
+            logger.error(f"Error recalling group chat message {message_id}: {str(e)}")
+            return False
+
+    async def get_group_chat_messages(
+        self,
+        group_id: GroupId,
+        limit: Optional[int] = None,
+        offset: Optional[int] = None,
+        before_timestamp: Optional[datetime] = None,
+    ) -> List[GroupChatMessage]:
+        """
+        Retrieve group chat messages for a group.
+
+        Args:
+            group_id: Group ID to get messages for
+            limit: Optional limit on number of messages returned
+            offset: Optional offset for pagination
+            before_timestamp: Optional timestamp to get messages before this time
+
+        Returns:
+            List of GroupChatMessage models
+        """
+        try:
+            async with aiosqlite.connect(self.db_path) as db:
+                from .group import get_group_chat_messages
+
+                return await get_group_chat_messages(
+                    db, group_id, limit, offset, before_timestamp
+                )
+        except Exception as e:
+            logger.error(
+                f"Error getting group chat messages for group {group_id}: {str(e)}"
+            )
             return []
