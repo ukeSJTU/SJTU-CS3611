@@ -19,7 +19,7 @@ from src.common.models import (
 )
 from src.utils.protocol.messages import (
     CreateGroupResponseMessage,
-    GetMyGroupsResponseMessage,
+    GetGroupsResponseMessage,
     GroupChatMessageRecallNotificationMessage,
     GroupInfoUpdatedNotificationMessage,
     JoinGroupResponseMessage,
@@ -32,7 +32,7 @@ from src.utils.protocol.messages import (
 )
 from src.utils.protocol.payloads import (
     CreateGroupResponsePayload,
-    GetMyGroupsResponsePayload,
+    GetGroupsResponsePayload,
     GroupChatMessageRecallNotificationPayload,
     GroupInfo,
     GroupInfoUpdatedNotificationPayload,
@@ -357,28 +357,49 @@ class GroupChatHandler:
         else:
             logger.warning(f"Received leave notification for unknown group: {group_id}")
 
-    def handle_get_my_groups_response(
-        self, message: GetMyGroupsResponseMessage
-    ) -> None:
+    def handle_get_groups_response(self, message: GetGroupsResponseMessage) -> None:
         """
-        Process response with user's group list.
+        Process response with groups list (either user's groups or all groups).
 
         Args:
-            message: The get my groups response message.
+            message: The get groups response message.
         """
-        payload: GetMyGroupsResponsePayload = message.payload
+        payload: GetGroupsResponsePayload = message.payload
 
         if payload.success:
             logger.info(f"Received list of {len(payload.groups)} groups")
 
-            # Process each group in the list
-            for group_info in payload.groups:
-                self._process_group_info(group_info, message.timestamp)
+            # Check if this is a response for all groups by looking at unread_count
+            # If any group has unread_count, it's a user's groups response
+            # Otherwise, it's likely an all groups response
+            is_user_groups = any(
+                hasattr(group, "unread_count") and group.unread_count is not None
+                for group in payload.groups
+            )
 
-            logger.debug("Updated application state with groups list")
+            if is_user_groups:
+                # Process user's groups - add to application state
+                for group_info in payload.groups:
+                    self._process_group_info(group_info, message.timestamp)
+                logger.debug("Updated application state with user's groups list")
+            else:
+                # Process all groups - store them for UI display
+                all_groups = [
+                    {
+                        "group_id": group.group_id,
+                        "group_name": group.group_name,
+                        "group_description": group.group_description,
+                        "last_message_snippet": group.last_message_snippet
+                        if hasattr(group, "last_message_snippet")
+                        else "",
+                    }
+                    for group in payload.groups
+                ]
+                self.app_state.update_all_available_groups(all_groups)
+                logger.debug("Updated application state with all available groups list")
         else:
             logger.error("Failed to get groups list")
-            # Optionally set an error in the application state
+            # Set an error in the application state
             self.app_state.set_error(400, "Failed to get groups list")
 
     def handle_group_chat_message_sent_ack(
