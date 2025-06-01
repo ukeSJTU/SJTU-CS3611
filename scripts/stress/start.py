@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+"""
+Stress test runner for Whisper application.
+
+This script provides a command-line interface to run various stress test
+scenarios against the Whisper application.
+"""
+
+import argparse
+import asyncio
+import json
+import os
+import time
+from typing import Dict, Type
+
+# Import stress test scenarios
+from scripts.stress.base_scenario import StressTestScenario
+from scripts.stress.scenarios.concurrent_login_scenario import ConcurrentLoginScenario
+from src.common.config import ClientConfig, load_client_config
+from src.common.env import DEFAULT_CLIENT_CONFIG_PATH
+from src.common.logger import logger, setup_logging
+
+# Map of scenario names to scenario classes
+SCENARIO_MAP: Dict[str, Type[StressTestScenario]] = {
+    "login": ConcurrentLoginScenario,
+    # Add more scenarios here as they are implemented
+}
+
+
+def parse_arguments() -> argparse.Namespace:
+    """
+    Parse command line arguments.
+
+    Returns:
+        Parsed command line arguments
+    """
+    parser = argparse.ArgumentParser(description="Whisper Stress Test Runner")
+
+    # Required scenario argument
+    parser.add_argument(
+        "scenario", choices=SCENARIO_MAP.keys(), help="Name of the scenario to run"
+    )
+
+    # Client configuration
+    parser.add_argument(
+        "--config_file",
+        type=str,
+        default=DEFAULT_CLIENT_CONFIG_PATH,
+        help="Path to client configuration file",
+    )
+
+    # Test parameters
+    parser.add_argument(
+        "--num_clients", type=int, default=10, help="Number of concurrent clients"
+    )
+    parser.add_argument(
+        "--duration_sec",
+        type=int,
+        default=30,
+        help="Duration for clients to stay active or send messages (scenario-dependent)",
+    )
+    parser.add_argument(
+        "--ramp_up_period_sec",
+        type=int,
+        default=5,
+        help="Period over which to ramp up clients (seconds)",
+    )
+
+    # Login scenario parameters
+    parser.add_argument(
+        "--login_timeout_sec",
+        type=int,
+        default=15,
+        help="Timeout for each login attempt (for login scenario)",
+    )
+    parser.add_argument(
+        "--hold_connection_sec",
+        type=int,
+        default=10,
+        help="How long successful clients should hold connection (for login scenario)",
+    )
+
+    # Test database path
+    parser.add_argument(
+        "--test_db_path",
+        type=str,
+        default="./stress_test.db",
+        help="Path to test database file",
+    )
+
+    # Logging and reporting
+    parser.add_argument(
+        "--log_level",
+        type=str,
+        default="INFO",
+        choices=["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"],
+    )
+    parser.add_argument(
+        "--report_file",
+        type=str,
+        default="stress_test_report.json",
+        help="File to save the JSON report",
+    )
+
+    # Server configuration
+    parser.add_argument(
+        "--server_host",
+        type=str,
+        help="Server hostname or IP address (overrides config)",
+    )
+    parser.add_argument(
+        "--server_port", type=int, help="Server port (overrides config)"
+    )
+
+    return parser.parse_args()
+
+
+def create_default_client_config() -> ClientConfig:
+    """
+    Create a default client configuration when the config file is not found.
+
+    Returns:
+        A basic ClientConfig object with default values
+    """
+    from src.common.config import LogConfig, TLSClientConfig
+
+    return ClientConfig(
+        server_host="localhost",
+        server_port=8443,
+        log=LogConfig(
+            level="INFO",
+            file_path="logs/stress_client.log",
+            format="{time} | {level} | {message}",
+            rotation="1 MB",
+            retention="7 days",
+        ),
+        tls=TLSClientConfig(enabled=False),
+        default_username="stress_tester",
+    )
+
+
+async def main() -> None:
+    """Main entry point for the stress test runner."""
+    args = parse_arguments()
+
+    # Ensure logs directory exists
+    os.makedirs("logs", exist_ok=True)
+
+    # Setup logging
+    log_filename = (
+        f"logs/stress_runner_{args.scenario}_{time.strftime('%Y%m%d_%H%M%S')}.log"
+    )
+    setup_logging(console_level=args.log_level, file_path=log_filename)
+
+    # Load client configuration or create default if file not found
+    try:
+        client_config = load_client_config(config_path=args.config_file)
+
+        # Apply command line overrides for server host/port if specified
+        if args.server_host:
+            client_config.server_host = args.server_host
+        if args.server_port:
+            client_config.server_port = args.server_port
+
+    except FileNotFoundError:
+        logger.warning(
+            f"Client config file not found at {args.config_file}, using default configuration"
+        )
+        client_config = create_default_client_config()
+
+        # Apply command line overrides for server host/port if specified
+        if args.server_host:
+            client_config.server_host = args.server_host
+        if args.server_port:
+            client_config.server_port = args.server_port
+
+    # Get the scenario class
+    scenario_class = SCENARIO_MAP.get(args.scenario)
+    if not scenario_class:
+        logger.error(f"Unknown scenario: {args.scenario}")
+        return
+
+    # Create the scenario instance
+    scenario_instance = scenario_class(  # type: ignore
+        client_config=client_config,
+        common_args=args,
+    )
+
+    logger.info(
+        f"Starting stress test for scenario: {args.scenario} with {args.num_clients} clients..."
+    )
+    logger.info(
+        f"Server target: {client_config.server_host}:{client_config.server_port}"
+    )
+
+    # Execute the scenario
+    report = await scenario_instance.execute()
+
+    logger.info(f"Stress test finished for scenario: {args.scenario}")
+
+    # Print report to console
+    print("\n" + "=" * 30 + " TEST REPORT " + "=" * 30)
+    print(
+        json.dumps(report, indent=4, default=str)
+    )  # default=str handles non-serializable objects
+    print("=" * 73)
+
+    # Save report to file
+    if args.report_file:
+        try:
+            with open(args.report_file, "w") as f:
+                json.dump(report, f, indent=4, default=str)
+            logger.info(f"Report saved to {args.report_file}")
+        except Exception as e:
+            logger.error(f"Failed to save report to {args.report_file}: {e}")
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
