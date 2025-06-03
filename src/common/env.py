@@ -53,3 +53,12 @@ AUTO_REFRESH_LIMIT = 100  # number of refreshes
 #########################
 PRIVATE_KEY_DIR = "keys"
 DEFAULT_USERNAME = "anonymous"  # Note that this could be overridden by the environment variable WHISPER_USER
+
+#########################
+# Server Redis cache configuration #
+#########################
+TTL_USER_OBJECT = 3600  # 1 hour
+TTL_MESSAGE_OBJECT = 1800  # 30 minutes
+TTL_SESSION_OBJECT = 3600  # 1 hour
+TTL_PREKEY_OBJECT = 3600  # 1 hour
+NOT_FOUND_MARKER = "__NOTFOUND__"
