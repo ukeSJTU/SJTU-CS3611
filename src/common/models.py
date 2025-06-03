@@ -223,6 +223,16 @@ class Group(BaseModel):
         return GroupId(f"grp_{uuid.uuid4().hex[:12]}")
 
 
+class GroupUserRole(str, Enum):
+    """
+    Role of a user in a group.
+    """
+
+    # TODO: by admin, we mean the user who created the group for now
+    ADMIN = "ADMIN"  # The user is an admin of the group
+    MEMBER = "MEMBER"  # The user is a member of the group
+
+
 class GroupMember(BaseModel):
     """
     Represents the membership of a user in a group.
@@ -241,6 +251,10 @@ class GroupMember(BaseModel):
     joined_at: datetime = Field(
         default_factory=lambda: datetime.now(UTC),
         description="Timestamp when the user joined the group.",
+    )
+    role: GroupUserRole = Field(
+        default=GroupUserRole.MEMBER,
+        description="Role of the user in the group.",
     )
     # Composite unique key (group_id, user_id) should be enforced by the database.
 
