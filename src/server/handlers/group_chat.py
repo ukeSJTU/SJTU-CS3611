@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from src.common.env import DEFAULT_USERNAME
 from src.common.errors import ErrorCode
 from src.common.logger import logger
-from src.common.models import GroupId, UserId
+from src.common.models import GroupId, GroupUserRole, UserId
 from src.utils.protocol import (
     AddUserToGroupRequestPayload,
     AddUserToGroupResponsePayload,
@@ -153,9 +153,21 @@ async def handle_update_group_info_request(
             )
             return
 
-        # Verify user is admin or creator of the group
-        # Since we don't have is_user_group_admin, we'll check if the user is the creator
-        if str(group.creator_user_id) != str(user_id):
+        # Get the user's role in the group
+        is_admin = False
+        group_members = await context.storage.get_group_members(
+            GroupId(payload.group_id)
+        )
+        for member in group_members:
+            if (
+                str(member.user_id) == str(user_id)
+                and member.role == GroupUserRole.ADMIN
+            ):
+                is_admin = True
+                break
+
+        # Verify user is admin of the group
+        if not is_admin:
             await context.communicator.send_response(
                 MessageType.ERROR_RESPONSE,
                 ErrorResponsePayload(
@@ -554,11 +566,26 @@ async def handle_get_groups_request(
         # Convert to response format
         group_info_list = []
         for group_dict in group_data:
+            group_id = GroupId(group_dict["group_id"])
+
+            # Get the user's role in the group if this is for the current user
+            user_role = None  # if user_role is None, it means the user is not a member of the group
+            if not payload.get_all and (
+                not payload.user_id or payload.user_id == str(current_user_id)
+            ):
+                # Get the group members to find the user's role
+                group_members = await context.storage.get_group_members(group_id)
+                for member in group_members:
+                    if str(member.user_id) == str(current_user_id):
+                        user_role = member.role
+                        break
+
             group_info = GroupInfo(
                 group_id=group_dict["group_id"],
                 group_name=group_dict["group_name"],
                 group_description=group_dict.get("group_description"),
                 last_message_snippet=group_dict.get("last_message_snippet", ""),
+                user_role=user_role,
             )
 
             # Only include total_message_count when getting groups for the current user
@@ -779,13 +806,21 @@ async def handle_recall_group_chat_message_request(
             )
             return
 
-        # Verify user is the sender of the message or an admin
+        # Check if the user is the sender of the message
         is_sender = str(message.sender_user_id) == str(user_id)
-        is_admin = str(user_id) == str(
-            (
-                await context.storage.get_group_by_id(GroupId(payload.group_id))
-            ).creator_user_id  # type: ignore
+
+        # Check if the user is an admin
+        is_admin = False
+        group_members = await context.storage.get_group_members(
+            GroupId(payload.group_id)
         )
+        for member in group_members:
+            if (
+                str(member.user_id) == str(user_id)
+                and member.role == GroupUserRole.ADMIN
+            ):
+                is_admin = True
+                break
 
         if not (is_sender or is_admin):
             await context.communicator.send_response(
@@ -916,8 +951,21 @@ async def handle_add_user_to_group_request(
             )
             return
 
-        # Verify user has permission to add users (only group creator/admin can add users)
-        if str(group.creator_user_id) != str(admin_user_id):
+        # Get the user's role in the group
+        is_admin = False
+        group_members = await context.storage.get_group_members(
+            GroupId(payload.group_id)
+        )
+        for member in group_members:
+            if (
+                str(member.user_id) == str(admin_user_id)
+                and member.role == GroupUserRole.ADMIN
+            ):
+                is_admin = True
+                break
+
+        # Verify user has permission to add users (only group admin can add users)
+        if not is_admin:
             await context.communicator.send_response(
                 MessageType.ERROR_RESPONSE,
                 ErrorResponsePayload(
@@ -1075,10 +1123,22 @@ async def handle_remove_user_from_group_request(
             )
             return
 
-        # Verify user has permission to remove users (only group creator/admin can remove users)
-        if str(group.creator_user_id) != str(admin_user_id) and str(
-            target_user_id
-        ) != str(admin_user_id):
+        # Get the user's role in the group
+        is_admin = False
+        group_members = await context.storage.get_group_members(
+            GroupId(payload.group_id)
+        )
+        for member in group_members:
+            if (
+                str(member.user_id) == str(admin_user_id)
+                and member.role == GroupUserRole.ADMIN
+            ):
+                is_admin = True
+                break
+
+        # Verify user has permission to remove users (only group admin can remove users)
+        # Users can also remove themselves
+        if not is_admin and str(target_user_id) != str(admin_user_id):
             await context.communicator.send_response(
                 MessageType.ERROR_RESPONSE,
                 ErrorResponsePayload(
