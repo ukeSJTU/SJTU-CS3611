@@ -11,6 +11,7 @@ from src.common.models import (
     GroupChatMessageStatus,
     GroupId,
     GroupMember,
+    GroupUserRole,
     UserId,
 )
 
@@ -242,7 +243,10 @@ async def get_all_groups(db: aiosqlite.Connection) -> List[dict]:
 
 
 async def add_group_member(
-    db: aiosqlite.Connection, group_id: GroupId, user_id: UserId
+    db: aiosqlite.Connection,
+    group_id: GroupId,
+    user_id: UserId,
+    role: Optional[GroupUserRole] = None,
 ) -> Optional[GroupMember]:
     """
     Add a user to a group.
@@ -251,6 +255,7 @@ async def add_group_member(
         db: Database connection
         group_id: Group ID to add user to
         user_id: User ID to add
+        role: Optional role for the user in the group (defaults to MEMBER or ADMIN if creator)
 
     Returns:
         GroupMember model if successful, None otherwise
@@ -258,12 +263,30 @@ async def add_group_member(
     try:
         joined_at = datetime.now(UTC)
 
+        # If role is not provided, determine based on creator status
+        if role is None:
+            # Check if this is the creator (first member) of the group
+            cursor = await db.execute(
+                """
+                SELECT creator_user_id FROM groups
+                WHERE group_id = ?
+                """,
+                (str(group_id),),
+            )
+            row = await cursor.fetchone()
+
+            role = (
+                GroupUserRole.ADMIN
+                if row and row[0] == str(user_id)
+                else GroupUserRole.MEMBER
+            )
+
         await db.execute(
             """
-            INSERT INTO group_members (group_id, user_id, joined_at)
-            VALUES (?, ?, ?)
+            INSERT INTO group_members (group_id, user_id, joined_at, role)
+            VALUES (?, ?, ?, ?)
             """,
-            (str(group_id), str(user_id), joined_at),
+            (str(group_id), str(user_id), joined_at, role.value),
         )
 
         await db.commit()
@@ -272,6 +295,7 @@ async def add_group_member(
             group_id=group_id,
             user_id=user_id,
             joined_at=joined_at,
+            role=role,
         )
     except Exception as e:
         logger.error(f"Error adding user {user_id} to group {group_id}: {str(e)}")
@@ -355,7 +379,7 @@ async def get_group_members(
     try:
         cursor = await db.execute(
             """
-            SELECT group_id, user_id, joined_at
+            SELECT group_id, user_id, joined_at, role
             FROM group_members
             WHERE group_id = ?
             ORDER BY joined_at
@@ -371,6 +395,7 @@ async def get_group_members(
                     group_id=GroupId(row[0]),
                     user_id=UserId(row[1]),
                     joined_at=row[2],
+                    role=GroupUserRole(row[3]),
                 )
             )
 
