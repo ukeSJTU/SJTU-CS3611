@@ -25,6 +25,7 @@ SCENARIO_MAP: Dict[str, Type[StressTestScenario]] = {
     "login": ConcurrentLoginScenario,
     # Add more scenarios here as they are implemented
 }
+logger.info("foobar")
 
 
 def parse_arguments() -> argparse.Namespace:
