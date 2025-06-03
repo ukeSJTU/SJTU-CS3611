@@ -12,6 +12,7 @@ from src.common.models import (
     GroupChatMessage,
     GroupId,
     GroupMember,
+    GroupUserRole,
     PrivateChatMessage,
     UserId,
     UserStatusInfo,
@@ -1093,3 +1094,71 @@ class ApplicationState:
                     st.session_state.all_groups = groups
 
             logger.debug(f"Updated list of all available groups: {len(groups)} groups")
+
+    def is_user_admin_of_group(self, group_id: GroupId, user_id: UserId) -> bool:
+        """
+        Check if a user is an admin of a group.
+
+        Args:
+            group_id: The group ID to check
+            user_id: The user ID to check
+
+        Returns:
+            True if the user is an admin of the group, False otherwise
+        """
+        with self._lock:
+            group_data = self._group_chats.get(group_id)
+            if not group_data:
+                return False
+
+            for member in group_data.members:
+                if member.user_id == user_id and member.role == GroupUserRole.ADMIN:
+                    return True
+
+            return False
+
+    def is_user_member_of_group(self, group_id: GroupId, user_id: UserId) -> bool:
+        """
+        Check if a user is a member of a group.
+
+        Args:
+            group_id: The group ID to check
+            user_id: The user ID to check
+
+        Returns:
+            True if the user is a member of the group, False otherwise
+        """
+        with self._lock:
+            group_data = self._group_chats.get(group_id)
+            if not group_data:
+                return False
+
+            for member in group_data.members:
+                if member.user_id == user_id:
+                    return True
+
+            return False
+
+    def get_user_role_in_group(
+        self, group_id: GroupId, user_id: UserId
+    ) -> Optional[GroupUserRole]:
+        """
+        Get a user's role in a group.
+
+        Args:
+            group_id: The group ID to check
+            user_id: The user ID to check
+
+        Returns:
+            The user's role in the group, or None if the user is not a member
+        """
+        with self._lock:
+            group_data = self._group_chats.get(group_id)
+            if not group_data:
+                return None
+
+            for member in group_data.members:
+                if member.user_id == user_id:
+                    return member.role
+
+            return None

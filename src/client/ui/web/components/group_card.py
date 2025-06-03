@@ -1,7 +1,10 @@
 from datetime import datetime
-from typing import Callable, Dict, List, Optional
+from typing import TYPE_CHECKING, Callable, Dict, List, Optional
 
 import streamlit as st
+
+if TYPE_CHECKING:
+    from src.client.state import ApplicationState
 
 from src.client.state import GroupChatStateData
 from src.common.env import DEFAULT_USERNAME
@@ -13,6 +16,7 @@ def group_list_component(
     user_statuses: Dict[UserId, UserStatusInfo],
     on_group_select: Callable[[GroupId], None],
     selected_group_id: Optional[GroupId] = None,
+    current_user_id: Optional[UserId] = None,
 ) -> Optional[GroupId]:
     """
     Display a list of group chats with preview of the last message.
@@ -22,6 +26,7 @@ def group_list_component(
         user_statuses: Dictionary mapping user IDs to their status
         on_group_select: Callback function for when a group is selected
         selected_group_id: Currently selected group ID
+        current_user_id: ID of the current user to show role badge
 
     Returns:
         The ID of the selected group, if any
@@ -48,6 +53,14 @@ def group_list_component(
         unread_count = group.client_metadata.unread_count
         last_message_preview = group.client_metadata.last_message_preview or ""
 
+        # Get user role if current_user_id is provided
+        role_badge = ""
+        if current_user_id:
+            for member in group.members:
+                if member.user_id == current_user_id:
+                    role_badge = " 👑" if member.role.value == "ADMIN" else ""
+                    break
+
         # Limit message preview length
         if last_message_preview and len(last_message_preview) > 30:
             last_message_preview = last_message_preview[:27] + "..."
@@ -70,7 +83,7 @@ def group_list_component(
                     cursor: pointer;
                 ">
                     <div style="display: flex; justify-content: space-between;">
-                        <div><strong>{group_name}</strong></div>
+                        <div><strong>{group_name}{role_badge}</strong></div>
                         {"<span style='color: #ff4b4b; font-weight: bold;'>" + str(unread_count) + "</span>" if unread_count > 0 else ""}
                     </div>
                     <div style="color: #666; font-size: 0.9em; margin-top: 5px;">{last_message_preview}</div>
@@ -99,6 +112,7 @@ def group_header_component(
     group_data: GroupChatStateData,
     user_statuses: Dict[UserId, UserStatusInfo],
     current_user_id: UserId,
+    app_state: Optional["ApplicationState"] = None,
 ) -> None:
     """
     Display a header for a group chat with group information.
@@ -107,6 +121,7 @@ def group_header_component(
         group_data: The GroupChatStateData for the group
         user_statuses: Dictionary mapping user IDs to their status
         current_user_id: ID of the current user
+        app_state: Application state instance for role checks
     """
     group_name = group_data.group_info.group_name
     group_description = group_data.group_info.group_description or ""
@@ -117,6 +132,26 @@ def group_header_component(
     creator_status = user_statuses.get(creator_id)
     creator_name = creator_status.username if creator_status else "Unknown User"
 
+    # Get current user's role in the group
+    user_role = "Member"
+    is_admin = False
+
+    if app_state:
+        # Use app_state method if available
+        role = app_state.get_user_role_in_group(
+            group_data.group_info.group_id, current_user_id
+        )
+        if role:
+            user_role = "Admin" if role.value == "ADMIN" else "Member"
+            is_admin = role.value == "ADMIN"
+    else:
+        # Fallback to direct check
+        for member in group_data.members:
+            if member.user_id == current_user_id:
+                user_role = "Admin" if member.role.value == "ADMIN" else "Member"
+                is_admin = member.role.value == "ADMIN"
+                break
+
     # Display header with group information
     col1, col2 = st.columns([3, 1])
     with col1:
@@ -124,7 +159,9 @@ def group_header_component(
         if group_description:
             st.markdown(f"*{group_description}*")
 
-        st.markdown(f"Created by: {creator_name} • {member_count} members")
+        st.markdown(
+            f"Created by: {creator_name} • {member_count} members • Your role: {user_role}"
+        )
 
     with col2:
         # Display group actions (could add more functionality later)
@@ -132,6 +169,34 @@ def group_header_component(
             "<div style='text-align: right;'>Group Actions</div>",
             unsafe_allow_html=True,
         )
+
+        # Admin options
+        if is_admin:
+            with st.expander("Admin Options"):
+                # Edit group name
+                with st.form("edit_group_form"):
+                    new_name = st.text_input("Group Name", value=group_name)
+                    new_description = st.text_area(
+                        "Description", value=group_description or ""
+                    )
+
+                    if st.form_submit_button("Update Group"):
+                        if st.session_state.get("client_core"):
+                            try:
+                                success = (
+                                    st.session_state.client_core.update_group_info(
+                                        group_id=group_data.group_info.group_id,
+                                        group_name=new_name,
+                                        group_description=new_description,
+                                    )
+                                )
+                                if success:
+                                    st.success("Group information updated!")
+                                    st.rerun()
+                                else:
+                                    st.error("Failed to update group information")
+                            except Exception as e:
+                                st.error(f"Error updating group: {str(e)}")
 
         # Leave group button
         if st.button("Leave Group", key="leave_group_btn"):

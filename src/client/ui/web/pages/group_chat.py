@@ -108,6 +108,7 @@ def group_chat_page() -> None:
             user_statuses=user_statuses,
             on_group_select=on_group_select,
             selected_group_id=st.session_state.selected_group_id,
+            current_user_id=current_user_id,
         )
 
         if selected_group:
@@ -125,14 +126,15 @@ def group_chat_page() -> None:
             with st.spinner("Loading available groups..."):
                 time.sleep(0.1)  # Small delay to allow server response
 
-        # Get all user group IDs for filtering
-        user_group_ids = {group.group_info.group_id for group in user_groups}
-
         # Display available groups from application state
         # The state is updated via notifications when the server responds
         available_groups = []
         for group in st.session_state.available_groups:
-            if group["group_id"] not in user_group_ids:
+            # Check if the user is already a member of this group
+            if not app_state.is_user_member_of_group(
+                GroupId(group["group_id"]), current_user_id
+            ):
+                # This is a group the user is not a member of
                 available_groups.append(group)
 
         if available_groups:
@@ -202,6 +204,7 @@ def group_chat_page() -> None:
                 group_data=group_data,
                 user_statuses=user_statuses,
                 current_user_id=current_user_id,
+                app_state=app_state,
             )
 
             st.divider()
@@ -280,33 +283,37 @@ def group_chat_page() -> None:
                         if member_status and member_status.status.value == "ONLINE"
                         else "⚪"
                     )
-                    st.write(f"{status_emoji} {member_name}")
+                    role_badge = "👑" if member.role.value == "ADMIN" else ""
+                    st.write(f"{status_emoji} {member_name} {role_badge}")
 
-                # Add member button
-                new_member = st.selectbox(
-                    "Add Member",
-                    options=[
-                        (uid, status.username)
-                        for uid, status in user_statuses.items()
-                        if uid not in [m.user_id for m in group_data.members]
-                    ],
-                    format_func=lambda x: x[1],
-                )
+                # Add member button - only show if current user is admin
+                is_admin = app_state.is_user_admin_of_group(group_id, current_user_id)
 
-                if st.button("Add Member") and new_member:
-                    client_core = st.session_state.get("client_core")
-                    if client_core:
-                        try:
-                            success = client_core.add_user_to_group(
-                                group_id=group_id, user_id=new_member[0]
-                            )
-                            if success:
-                                st.success(f"Added {new_member[1]} to the group!")
-                                st.rerun()
-                            else:
-                                st.error("Failed to add member, please try again")
-                        except Exception as e:
-                            st.error(f"Error adding member: {str(e)}")
+                if is_admin:
+                    new_member = st.selectbox(
+                        "Add Member",
+                        options=[
+                            (uid, status.username)
+                            for uid, status in user_statuses.items()
+                            if uid not in [m.user_id for m in group_data.members]
+                        ],
+                        format_func=lambda x: x[1],
+                    )
+
+                    if st.button("Add Member") and new_member:
+                        client_core = st.session_state.get("client_core")
+                        if client_core:
+                            try:
+                                success = client_core.add_user_to_group(
+                                    group_id=group_id, user_id=new_member[0]
+                                )
+                                if success:
+                                    st.success(f"Added {new_member[1]} to the group!")
+                                    st.rerun()
+                                else:
+                                    st.error("Failed to add member, please try again")
+                            except Exception as e:
+                                st.error(f"Error adding member: {str(e)}")
 
         else:
             st.error("Could not find group information")

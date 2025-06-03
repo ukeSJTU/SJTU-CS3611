@@ -14,6 +14,7 @@ from src.common.models import (
     GroupChatMessageStatus,
     GroupId,
     GroupMember,
+    GroupUserRole,
     UserId,
 )
 from src.utils.protocol.messages import (
@@ -248,6 +249,7 @@ class GroupChatHandler:
                         group_id=group_id,
                         user_id=current_user_id,
                         joined_at=ensure_datetime(message.timestamp),
+                        role=GroupUserRole.MEMBER,  # Default role when joining a group
                     )
                 ]
 
@@ -288,6 +290,7 @@ class GroupChatHandler:
                     group_id=group_id,
                     user_id=UserId(payload.joined_user_id),
                     joined_at=ensure_datetime(message.timestamp),
+                    role=GroupUserRole.MEMBER,  # Default role for joining users
                 )
 
                 # Add to the members list
@@ -565,9 +568,23 @@ class GroupChatHandler:
                 ):
                     updated_group.group_description = group_info.group_description
 
-                self.app_state.add_or_update_group(
-                    updated_group, existing_group_data.members
-                )
+                # Get current members and update the current user's role if provided
+                updated_members = list(existing_group_data.members)
+                current_user_id = self._get_current_user_id()
+
+                if group_info.user_role is not None:
+                    # Update the current user's role if it's in the members list
+                    for i, member in enumerate(updated_members):
+                        if member.user_id == current_user_id:
+                            updated_members[i] = GroupMember(
+                                group_id=group_id,
+                                user_id=current_user_id,
+                                joined_at=member.joined_at,
+                                role=group_info.user_role,
+                            )
+                            break
+
+                self.app_state.add_or_update_group(updated_group, updated_members)
         else:
             # Create new group
             group = Group(
@@ -580,8 +597,21 @@ class GroupChatHandler:
                 created_at=timestamp_dt,
             )
 
+            # If we have user_role, add the current user as a member with that role
+            members = []
+            if group_info.user_role is not None:
+                current_user_id = self._get_current_user_id()
+                members.append(
+                    GroupMember(
+                        group_id=group_id,
+                        user_id=current_user_id,
+                        joined_at=timestamp_dt,
+                        role=group_info.user_role,
+                    )
+                )
+
             # Add the group to state
-            self.app_state.add_or_update_group(group)
+            self.app_state.add_or_update_group(group, members)
 
             # We should eventually get full group details when needed
             logger.debug(f"Added new group {group_id} to state from groups list")
@@ -713,6 +743,7 @@ class GroupChatHandler:
                     group_id=group_id,
                     user_id=UserId(payload.added_user_id),
                     joined_at=ensure_datetime(message.timestamp),
+                    role=GroupUserRole.MEMBER,  # Default role for added users
                 )
             ]
 
@@ -731,6 +762,7 @@ class GroupChatHandler:
                     group_id=group_id,
                     user_id=UserId(payload.added_user_id),
                     joined_at=ensure_datetime(message.timestamp),
+                    role=GroupUserRole.MEMBER,  # Default role for added users
                 )
 
                 # Add to the members list
