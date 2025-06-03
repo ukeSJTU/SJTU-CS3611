@@ -12,11 +12,13 @@ import json
 import os
 import time
 from typing import Dict, Type
-from scripts.stress.scenarios.private_chat_scenario import PrivateChatScenario
 
 # Import stress test scenarios
 from scripts.stress.base_scenario import StressTestScenario
 from scripts.stress.scenarios.concurrent_login_scenario import ConcurrentLoginScenario
+from scripts.stress.scenarios.private_chat_scenario import PrivateChatScenario
+from scripts.stress.scenarios.group_chat_scenario import GroupChatScenario
+
 from src.common.config import ClientConfig, load_client_config
 from src.common.env import DEFAULT_CLIENT_CONFIG_PATH
 from src.common.logger import logger, setup_logging
@@ -25,6 +27,7 @@ from src.common.logger import logger, setup_logging
 SCENARIO_MAP: Dict[str, Type[StressTestScenario]] = {
     "login": ConcurrentLoginScenario,
     "private_chat": PrivateChatScenario,
+    "group_chat": GroupChatScenario,
     # Add more scenarios here as they are implemented
 }
 
@@ -96,6 +99,13 @@ def parse_arguments() -> argparse.Namespace:
         type=float,
         default=1.0,
         help="Interval between messages in seconds",
+    )
+    # Group_chat scenario parameters
+    parser.add_argument(
+        "--groups_per_test",
+        type=int,
+        default=2,
+        help="Number of groups to create for testing (group_chat scenario)",
     )
 
     # Test database path
