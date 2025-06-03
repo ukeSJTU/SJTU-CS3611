@@ -14,11 +14,10 @@ import time
 from typing import Dict, Type
 
 # Import stress test scenarios
-from scripts.stress.base_scenario import StressTestScenario
+from scripts.stress.scenarios.base_scenario import StressTestScenario
 from scripts.stress.scenarios.concurrent_login_scenario import ConcurrentLoginScenario
-from scripts.stress.scenarios.private_chat_scenario import PrivateChatScenario
 from scripts.stress.scenarios.group_chat_scenario import GroupChatScenario
-
+from scripts.stress.scenarios.private_chat_scenario import PrivateChatScenario
 from src.common.config import ClientConfig, load_client_config
 from src.common.env import DEFAULT_CLIENT_CONFIG_PATH
 from src.common.logger import logger, setup_logging

@@ -7,15 +7,15 @@ Tests the system's ability to handle concurrent group messaging with detailed me
 import argparse
 import asyncio
 import random
-import time
-from typing import Dict, List
 import threading
+import time
 from pathlib import Path
+from typing import Dict, List
 
 import aiosqlite
 
 from scripts.seed import seed_user_simple
-from scripts.stress.base_scenario import StressTestScenario
+from scripts.stress.scenarios.base_scenario import StressTestScenario
 from src.common.config import ClientConfig
 from src.common.logger import logger
 from src.server.database.db_init import initialize_database

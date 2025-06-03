@@ -13,7 +13,7 @@ from typing import Dict
 import aiosqlite
 
 from scripts.seed import seed_user_simple
-from scripts.stress.base_scenario import StressTestScenario
+from scripts.stress.scenarios.base_scenario import StressTestScenario
 from src.common.config import ClientConfig
 from src.common.logger import logger
 from src.common.models import UserId
