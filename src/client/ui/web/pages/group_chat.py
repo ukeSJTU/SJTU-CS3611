@@ -24,6 +24,7 @@ def initialize_group_data(app_state: ApplicationState) -> None:
     if "all_groups_loaded" not in st.session_state:
         st.session_state.all_groups_loaded = False
         st.session_state.available_groups = []
+        st.session_state.last_groups_query_time = 0
 
         # Add a notification listener for all groups
         def groups_updated_callback(
@@ -32,6 +33,8 @@ def initialize_group_data(app_state: ApplicationState) -> None:
             if notification_type == NotificationType.ALL_GROUPS_UPDATED:
                 st.session_state.available_groups = data
                 st.session_state.all_groups_loaded = True
+                # Update the last query timestamp when we receive data
+                st.session_state.last_groups_query_time = time.time()
 
         # Save the callback reference to remove it later if needed
         st.session_state.groups_callback = groups_updated_callback
@@ -83,6 +86,7 @@ def group_chat_page() -> None:
                     client_core.get_groups()
                     # Get all available groups
                     client_core.get_groups(get_all=True)
+                    st.session_state.last_groups_query_time = time.time()
                     st.success("Refreshing groups...")
                     # Sleep briefly to allow time for the response
                     time.sleep(0.5)
@@ -120,22 +124,33 @@ def group_chat_page() -> None:
 
         # Initial load of all available groups if needed
         # This runs only once when the app starts and client_core exists
-        if client_core and not st.session_state.all_groups_loaded:
+        # Add throttling to prevent repeated queries
+        current_time = time.time()
+        query_throttle_seconds = 5  # Only query every 5 seconds at most
+
+        if (
+            client_core
+            and not st.session_state.all_groups_loaded
+            and current_time - st.session_state.last_groups_query_time
+            > query_throttle_seconds
+        ):
             # Request the list from the server (will be delivered via notification)
             client_core.get_groups(get_all=True)
+            st.session_state.last_groups_query_time = current_time
             with st.spinner("Loading available groups..."):
                 time.sleep(0.1)  # Small delay to allow server response
 
         # Display available groups from application state
         # The state is updated via notifications when the server responds
         available_groups = []
-        for group in st.session_state.available_groups:
-            # Check if the user is already a member of this group
-            if not app_state.is_user_member_of_group(
-                GroupId(group["group_id"]), current_user_id
-            ):
-                # This is a group the user is not a member of
-                available_groups.append(group)
+        if st.session_state.available_groups:
+            for group in st.session_state.available_groups:
+                # Check if the user is already a member of this group
+                if not app_state.is_user_member_of_group(
+                    GroupId(group["group_id"]), current_user_id
+                ):
+                    # This is a group the user is not a member of
+                    available_groups.append(group)
 
         if available_groups:
             for group in available_groups:
@@ -181,6 +196,7 @@ def group_chat_page() -> None:
                             # Request refreshed group lists
                             client_core.get_groups()
                             client_core.get_groups(get_all=True)
+                            st.session_state.last_groups_query_time = time.time()
                             time.sleep(0.5)
                             st.rerun()
                         else:

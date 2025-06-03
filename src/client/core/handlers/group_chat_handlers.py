@@ -381,17 +381,24 @@ class GroupChatHandler:
 
             # Check if this is a response for all groups or user's groups
             # User's groups have either unread_count or total_message_count attribute set
-            is_user_groups = len(payload.groups) > 0 and (
-                hasattr(payload.groups[0], "unread_count")
-                or "total_message_count" in payload.groups[0].model_dump()
-            )
 
-            if is_user_groups:
-                # Process user's groups - add to application state
-                for group_info in payload.groups:
+            all_groups = []  # refer to the available groups that user can see and join
+
+            for group_info in payload.groups:
+                if group_info.user_role is None:
+                    # User is not a member of the group
+                    logger.debug(
+                        f"User {self._get_current_user_id()} is not a member of group: {group_info.group_id}. Add to all_groups"
+                    )
+                    all_groups.append(group_info)
+
+                else:
+                    logger.debug(
+                        f"User {self._get_current_user_id()} is a member of group: {group_info.group_id}. Process group info"
+                    )
                     self._process_group_info(group_info, message.timestamp)
-                logger.debug("Updated application state with user's groups list")
-            else:
+
+            if len(all_groups) > 0:
                 # Process all groups - store them for UI display
                 all_groups = [
                     {
@@ -402,7 +409,7 @@ class GroupChatHandler:
                         if hasattr(group, "last_message_snippet")
                         else "",
                     }
-                    for group in payload.groups
+                    for group in all_groups
                 ]
                 self.app_state.update_all_available_groups(all_groups)
                 logger.debug("Updated application state with all available groups list")
