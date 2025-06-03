@@ -12,6 +12,7 @@ import json
 import os
 import time
 from typing import Dict, Type
+from scripts.stress.scenarios.private_chat_scenario import PrivateChatScenario
 
 # Import stress test scenarios
 from scripts.stress.base_scenario import StressTestScenario
@@ -23,8 +24,10 @@ from src.common.logger import logger, setup_logging
 # Map of scenario names to scenario classes
 SCENARIO_MAP: Dict[str, Type[StressTestScenario]] = {
     "login": ConcurrentLoginScenario,
+    "private_chat": PrivateChatScenario,
     # Add more scenarios here as they are implemented
 }
+
 logger.info("foobar")
 
 
@@ -79,6 +82,20 @@ def parse_arguments() -> argparse.Namespace:
         type=int,
         default=10,
         help="How long successful clients should hold connection (for login scenario)",
+    )
+
+    # Private_chat scenario parameters
+    parser.add_argument(
+        "--messages_per_client",
+        type=int,
+        default=5,
+        help="Number of messages each client should send (for message scenarios)",
+    )
+    parser.add_argument(
+        "--message_interval_sec",
+        type=float,
+        default=1.0,
+        help="Interval between messages in seconds",
     )
 
     # Test database path
