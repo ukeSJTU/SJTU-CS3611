@@ -3,6 +3,7 @@ import asyncio
 import signal
 import sys
 
+from typing import Optional
 from src.common.config import load_server_config
 from src.common.logger import DEFAULT_FILE_LOG_LEVEL, logger, setup_logging
 
@@ -76,10 +77,40 @@ async def main_async():
 
         # Setup signal handlers for graceful shutdown
         loop = asyncio.get_running_loop()
-        for sig in (signal.SIGINT, signal.SIGTERM):
-            loop.add_signal_handler(
-                sig, lambda: asyncio.create_task(shutdown(application, loop))
+
+        signals_to_handle = []
+        if sys.platform.startswith("win"):
+            signals_to_handle.extend([signal.SIGINT])
+        else:
+            signals_to_handle.extend([signal.SIGINT, signal.SIGTERM])
+
+        registered_signal_names = []
+        for sig_value in signals_to_handle:
+            try:
+                # Correctly capture sig_value in lambda for the shutdown task
+                loop.add_signal_handler(
+                    sig_value,
+                    lambda s=sig_value: asyncio.create_task(
+                        shutdown(application, loop, s)
+                    ),
+                )
+                registered_signal_names.append(signal.Signals(sig_value).name)
+            except Exception as e:
+                # ValueError for unsupported signals (like SIGTERM on Windows if we hadn't excluded it)
+                # NotImplementedError or RuntimeError if signal handling isn't supported by the loop/platform
+                # OSError for other potential system-level issues during registration
+                logger.warning(
+                    f"Could not set up signal handler for {signal.Signals(sig_value).name} on {sys.platform}: {e}. "
+                    f"Graceful shutdown for this signal via asyncio might not work."
+                )
+
+        if registered_signal_names:
+            logger.info(
+                f"Successfully registered asyncio signal handlers for: {', '.join(registered_signal_names)}."
             )
+        elif signals_to_handle:  # If we attempted to register but failed for all
+            logger.warning("Failed to register any asyncio signal handlers.")
+            logger.info("Graceful shutdown for this signal via asyncio might not work.")
 
         # Run the application
         await application.run_application()
@@ -89,15 +120,28 @@ async def main_async():
         sys.exit(1)
 
 
-async def shutdown(application: ChatServerApplication, loop: asyncio.AbstractEventLoop):
-    """Handle graceful shutdown of the server on SIGINT or SIGTERM"""
-    logger.info("Server shutdown initiated by signal...")
+async def shutdown(
+    application: ChatServerApplication,
+    loop: asyncio.AbstractEventLoop,
+    sig: Optional[int] = None,
+):
+    """Handle graceful shutdown of the server."""
+    signal_name_str = ""
+    if sig:
+        try:
+            # Convert signal number to its name (e.g., SIGINT, SIGTERM)
+            signal_name_str = f" by signal {signal.Signals(sig).name}"
+        except ValueError:
+            signal_name_str = f" by signal number {sig}"  # Fallback if not a standard signal.Signals member
+
+    logger.info(f"Server shutdown initiated{signal_name_str}...")
 
     # Stop the application
     await application.stop()
 
     # Stop the event loop
     loop.stop()
+    logger.info("Event loop stopped. Server shutdown complete.")
 
 
 def run_server_main():  # Synchronous wrapper for asyncio.run
