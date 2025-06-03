@@ -18,7 +18,7 @@ from typing import List, Optional, Union
 from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator
 
 from src.common.errors import ErrorCode
-from src.common.models import MessageContent, UserStatusInfo
+from src.common.models import GroupUserRole, MessageContent, UserStatusInfo
 
 # --- Authentication & User Management Payloads ---
 
@@ -450,6 +450,9 @@ class GroupInfo(BaseModel):
     group_description: Optional[str] = None
     last_message_snippet: Optional[str] = None
     unread_count: Optional[int] = None
+    user_role: Optional[GroupUserRole] = (
+        None  # If None, the user is not a member of the group
+    )
 
 
 class GetGroupsResponsePayload(BaseModel):
