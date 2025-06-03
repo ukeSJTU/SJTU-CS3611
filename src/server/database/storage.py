@@ -10,6 +10,7 @@ from src.common.models import (
     GroupChatMessage,
     GroupId,
     GroupMember,
+    GroupUserRole,
     MessageContent,
     OneTimePreKeyId,
     OTPKeyStatus,
@@ -567,10 +568,20 @@ class IStorage(ABC):
         """
         pass
 
+    @abstractmethod
+    async def get_all_groups(self) -> List[dict]:
+        """
+        Get all groups on the server with basic info.
+
+        Returns:
+            List of dictionaries containing group info
+        """
+        pass
+
     # --- Group Member Operations ---
     @abstractmethod
     async def add_group_member(
-        self, group_id: GroupId, user_id: UserId
+        self, group_id: GroupId, user_id: UserId, role: Optional[GroupUserRole] = None
     ) -> Optional[GroupMember]:
         """
         Add a user to a group.
@@ -578,6 +589,7 @@ class IStorage(ABC):
         Args:
             group_id: Group ID to add user to
             user_id: User ID to add
+            role: Optional role for the user in the group (defaults to MEMBER or ADMIN if creator)
 
         Returns:
             GroupMember model if successful, None otherwise
@@ -1259,9 +1271,25 @@ class DatabaseStorageService(IStorage):
             logger.error(f"Error getting groups for user {user_id}: {str(e)}")
             return []
 
+    async def get_all_groups(self) -> List[dict]:
+        """
+        Get all groups on the server with basic info.
+
+        Returns:
+            List of dictionaries containing group info
+        """
+        try:
+            async with aiosqlite.connect(self.db_path) as db:
+                from .group import get_all_groups
+
+                return await get_all_groups(db)
+        except Exception as e:
+            logger.error(f"Error getting all groups: {str(e)}")
+            return []
+
     # --- Group Member Operations ---
     async def add_group_member(
-        self, group_id: GroupId, user_id: UserId
+        self, group_id: GroupId, user_id: UserId, role: Optional[GroupUserRole] = None
     ) -> Optional[GroupMember]:
         """
         Add a user to a group.
@@ -1269,6 +1297,7 @@ class DatabaseStorageService(IStorage):
         Args:
             group_id: Group ID to add user to
             user_id: User ID to add
+            role: Optional role for the user in the group (defaults to MEMBER or ADMIN if creator)
 
         Returns:
             GroupMember model if successful, None otherwise
@@ -1277,7 +1306,7 @@ class DatabaseStorageService(IStorage):
             async with aiosqlite.connect(self.db_path) as db:
                 from .group import add_group_member
 
-                return await add_group_member(db, group_id, user_id)
+                return await add_group_member(db, group_id, user_id, role)
         except Exception as e:
             logger.error(f"Error adding user {user_id} to group {group_id}: {str(e)}")
             return None

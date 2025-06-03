@@ -7,7 +7,6 @@ This module contains handlers for group chat-related operations.
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Union
 
-from src.client.state import GroupChatStateData, GroupClientMetadata
 from src.common.logger import logger
 from src.common.models import (
     Group,
@@ -15,34 +14,43 @@ from src.common.models import (
     GroupChatMessageStatus,
     GroupId,
     GroupMember,
+    GroupUserRole,
     UserId,
 )
 from src.utils.protocol.messages import (
+    AddUserToGroupResponseMessage,
     CreateGroupResponseMessage,
-    GetMyGroupsResponseMessage,
+    GetGroupsResponseMessage,
     GroupChatMessageRecallNotificationMessage,
     GroupInfoUpdatedNotificationMessage,
     JoinGroupResponseMessage,
     LeaveGroupResponseMessage,
     ReceiveGroupChatMessageNotificationMessage,
+    RemoveUserFromGroupResponseMessage,
     SendGroupChatMessageAckMessage,
     UpdateGroupInfoResponseMessage,
+    UserAddedToGroupNotificationMessage,
     UserJoinedGroupNotificationMessage,
     UserLeftGroupNotificationMessage,
+    UserRemovedFromGroupNotificationMessage,
 )
 from src.utils.protocol.payloads import (
+    AddUserToGroupResponsePayload,
     CreateGroupResponsePayload,
-    GetMyGroupsResponsePayload,
+    GetGroupsResponsePayload,
     GroupChatMessageRecallNotificationPayload,
     GroupInfo,
     GroupInfoUpdatedNotificationPayload,
     JoinGroupResponsePayload,
     LeaveGroupResponsePayload,
     ReceiveGroupChatMessageNotificationPayload,
+    RemoveUserFromGroupResponsePayload,
     SendGroupChatMessageAckPayload,
     UpdateGroupInfoResponsePayload,
+    UserAddedToGroupNotificationPayload,
     UserJoinedGroupNotificationPayload,
     UserLeftGroupNotificationPayload,
+    UserRemovedFromGroupNotificationPayload,
 )
 
 if TYPE_CHECKING:
@@ -241,6 +249,7 @@ class GroupChatHandler:
                         group_id=group_id,
                         user_id=current_user_id,
                         joined_at=ensure_datetime(message.timestamp),
+                        role=GroupUserRole.MEMBER,  # Default role when joining a group
                     )
                 ]
 
@@ -281,6 +290,7 @@ class GroupChatHandler:
                     group_id=group_id,
                     user_id=UserId(payload.joined_user_id),
                     joined_at=ensure_datetime(message.timestamp),
+                    role=GroupUserRole.MEMBER,  # Default role for joining users
                 )
 
                 # Add to the members list
@@ -357,28 +367,55 @@ class GroupChatHandler:
         else:
             logger.warning(f"Received leave notification for unknown group: {group_id}")
 
-    def handle_get_my_groups_response(
-        self, message: GetMyGroupsResponseMessage
-    ) -> None:
+    def handle_get_groups_response(self, message: GetGroupsResponseMessage) -> None:
         """
-        Process response with user's group list.
+        Process response with groups list (either user's groups or all groups).
 
         Args:
-            message: The get my groups response message.
+            message: The get groups response message.
         """
-        payload: GetMyGroupsResponsePayload = message.payload
+        payload: GetGroupsResponsePayload = message.payload
 
         if payload.success:
             logger.info(f"Received list of {len(payload.groups)} groups")
 
-            # Process each group in the list
-            for group_info in payload.groups:
-                self._process_group_info(group_info, message.timestamp)
+            # Check if this is a response for all groups or user's groups
+            # User's groups have either unread_count or total_message_count attribute set
 
-            logger.debug("Updated application state with groups list")
+            all_groups = []  # refer to the available groups that user can see and join
+
+            for group_info in payload.groups:
+                if group_info.user_role is None:
+                    # User is not a member of the group
+                    logger.debug(
+                        f"User {self._get_current_user_id()} is not a member of group: {group_info.group_id}. Add to all_groups"
+                    )
+                    all_groups.append(group_info)
+
+                else:
+                    logger.debug(
+                        f"User {self._get_current_user_id()} is a member of group: {group_info.group_id}. Process group info"
+                    )
+                    self._process_group_info(group_info, message.timestamp)
+
+            if len(all_groups) > 0:
+                # Process all groups - store them for UI display
+                all_groups = [
+                    {
+                        "group_id": group.group_id,
+                        "group_name": group.group_name,
+                        "group_description": group.group_description,
+                        "last_message_snippet": group.last_message_snippet
+                        if hasattr(group, "last_message_snippet")
+                        else "",
+                    }
+                    for group in all_groups
+                ]
+                self.app_state.update_all_available_groups(all_groups)
+                logger.debug("Updated application state with all available groups list")
         else:
             logger.error("Failed to get groups list")
-            # Optionally set an error in the application state
+            # Set an error in the application state
             self.app_state.set_error(400, "Failed to get groups list")
 
     def handle_group_chat_message_sent_ack(
@@ -532,58 +569,277 @@ class GroupChatHandler:
                     created_at=existing_group_data.group_info.created_at,
                 )
 
-                # Update client metadata
-                client_metadata = GroupClientMetadata(
-                    unread_count=group_info.unread_count or 0,
-                    last_message_preview=group_info.last_message_snippet,
-                )
+                if (
+                    hasattr(group_info, "group_description")
+                    and group_info.group_description
+                ):
+                    updated_group.group_description = group_info.group_description
 
-                # Update in application state
-                # Note: We keep the existing members list
-                existing_group_data.group_info = updated_group
-                existing_group_data.client_metadata = client_metadata
-                self.app_state.add_or_update_group(
-                    updated_group, existing_group_data.members
-                )
+                # Get current members and update the current user's role if provided
+                updated_members = list(existing_group_data.members)
+                current_user_id = self._get_current_user_id()
 
-                logger.debug(f"Updated existing group in state: {group_id}")
+                if group_info.user_role is not None:
+                    # Update the current user's role if it's in the members list
+                    for i, member in enumerate(updated_members):
+                        if member.user_id == current_user_id:
+                            updated_members[i] = GroupMember(
+                                group_id=group_id,
+                                user_id=current_user_id,
+                                joined_at=member.joined_at,
+                                role=group_info.user_role,
+                            )
+                            break
+
+                self.app_state.add_or_update_group(updated_group, updated_members)
         else:
-            # Create a basic Group object from the group info
-            new_group = Group(
+            # Create new group
+            group = Group(
                 group_id=group_id,
                 group_name=group_info.group_name,
-                group_description=None,  # Not available in group list response
+                group_description=group_info.group_description,
                 creator_user_id=UserId(
                     "unknown"
-                ),  # Will be updated when we get more group info
+                ),  # This will be updated when we get group details
                 created_at=timestamp_dt,
             )
 
-            # Add the current user as a member
-            current_user_id = self._get_current_user_id()
+            # If we have user_role, add the current user as a member with that role
+            members = []
+            if group_info.user_role is not None:
+                current_user_id = self._get_current_user_id()
+                members.append(
+                    GroupMember(
+                        group_id=group_id,
+                        user_id=current_user_id,
+                        joined_at=timestamp_dt,
+                        role=group_info.user_role,
+                    )
+                )
+
+            # Add the group to state
+            self.app_state.add_or_update_group(group, members)
+
+            # We should eventually get full group details when needed
+            logger.debug(f"Added new group {group_id} to state from groups list")
+
+        # Update metadata from group info
+        group_data = self.app_state.get_group_chat_data(group_id)
+        if group_data:
+            # Check for unread_count or total_message_count and update the client metadata
+            group_info_dict = group_info.model_dump()
+
+            # Set the last message preview if available
+            if (
+                hasattr(group_info, "last_message_snippet")
+                and group_info.last_message_snippet
+            ):
+                group_data.client_metadata.last_message_preview = (
+                    group_info.last_message_snippet
+                )
+
+            if (
+                hasattr(group_info, "unread_count")
+                and group_info.unread_count is not None
+            ):
+                # Use unread_count directly if available
+                group_data.client_metadata.unread_count = group_info.unread_count
+            elif "total_message_count" in group_info_dict:
+                # For server implementations using total_message_count instead of unread_count,
+                # we calculate unread count based on the last read message ID
+                total_message_count = group_info_dict.get("total_message_count", 0)
+                message_count = len(group_data.messages)
+
+                # If we have a last_read_message_id and our local message count doesn't match
+                # the total, update the unread count approximation
+                if (
+                    group_data.client_metadata.last_read_message_id is not None
+                    and message_count < total_message_count
+                ):
+                    # A rough approximation of unread count - may need refining
+                    group_data.client_metadata.unread_count = (
+                        total_message_count - message_count
+                    )
+                elif message_count >= total_message_count:
+                    # We have all messages, so no unread messages
+                    group_data.client_metadata.unread_count = 0
+
+    def handle_add_user_to_group_response(
+        self, message: AddUserToGroupResponseMessage
+    ) -> None:
+        """
+        Process response to adding a user to a group.
+
+        Args:
+            message: The add user to group response message.
+        """
+        payload: AddUserToGroupResponsePayload = message.payload
+
+        if payload.success:
+            logger.info(
+                f"Successfully added user {payload.user_id} to group {payload.group_id}"
+            )
+            # No state update needed since we'll receive a USER_ADDED_TO_GROUP_NOTIFICATION
+            # that will update the state with the new member
+        else:
+            logger.error(f"Failed to add user to group: {payload.message}")
+            # Optionally set an error in the application state
+            self.app_state.set_error(
+                400, f"Failed to add user to group: {payload.message}"
+            )
+
+    def handle_remove_user_from_group_response(
+        self, message: RemoveUserFromGroupResponseMessage
+    ) -> None:
+        """
+        Process response to removing a user from a group.
+
+        Args:
+            message: The remove user from group response message.
+        """
+        payload: RemoveUserFromGroupResponsePayload = message.payload
+
+        if payload.success:
+            logger.info(
+                f"Successfully removed user {payload.user_id} from group {payload.group_id}"
+            )
+            # No state update needed since we'll receive a USER_REMOVED_FROM_GROUP_NOTIFICATION
+            # that will update the state without this member
+        else:
+            logger.error(f"Failed to remove user from group: {payload.message}")
+            # Optionally set an error in the application state
+            self.app_state.set_error(
+                400, f"Failed to remove user from group: {payload.message}"
+            )
+
+    def handle_user_added_to_group_notification(
+        self, message: UserAddedToGroupNotificationMessage
+    ) -> None:
+        """
+        Process notification about a user being added to a group.
+
+        Args:
+            message: The user added to group notification message.
+        """
+        payload: UserAddedToGroupNotificationPayload = message.payload
+
+        group_id = GroupId(payload.group_id)
+        group_data = self.app_state.get_group_chat_data(group_id)
+
+        # Check if the added user is the current user
+        auth_info = self.app_state.get_auth_info()
+        current_user_id = auth_info.get("user_id")
+        is_current_user = current_user_id == payload.added_user_id
+
+        if is_current_user and not group_data:
+            # Current user was added to a new group they don't have in their state
+            # Create a basic Group object
+            group = Group(
+                group_id=group_id,
+                group_name=payload.group_name,
+                group_description=None,  # Not available from notification
+                creator_user_id=UserId(
+                    payload.added_by_user_id
+                ),  # Assume adder is creator
+                created_at=ensure_datetime(message.timestamp),
+            )
+
+            # Add current user as a member
             members = [
                 GroupMember(
                     group_id=group_id,
-                    user_id=current_user_id,
-                    joined_at=timestamp_dt,
+                    user_id=UserId(payload.added_user_id),
+                    joined_at=ensure_datetime(message.timestamp),
+                    role=GroupUserRole.MEMBER,  # Default role for added users
                 )
             ]
 
-            # Create client metadata
-            client_metadata = GroupClientMetadata(
-                unread_count=group_info.unread_count or 0,
-                last_message_preview=group_info.last_message_snippet,
+            # Add the group to the application state
+            self.app_state.add_or_update_group(group, members)
+            logger.info(
+                f"You were added to group '{payload.group_name}' by {payload.added_by_username}"
+            )
+        elif group_data:
+            # Group exists in state, add the new member if not already there
+            if not any(
+                m.user_id == UserId(payload.added_user_id) for m in group_data.members
+            ):
+                # Create a new member entry
+                new_member = GroupMember(
+                    group_id=group_id,
+                    user_id=UserId(payload.added_user_id),
+                    joined_at=ensure_datetime(message.timestamp),
+                    role=GroupUserRole.MEMBER,  # Default role for added users
+                )
+
+                # Add to the members list
+                updated_members = list(group_data.members)
+                updated_members.append(new_member)
+
+                # Update the group in application state
+                self.app_state.add_or_update_group(
+                    group_data.group_info, updated_members
+                )
+
+                logger.info(
+                    f"User {payload.added_username} (ID: {payload.added_user_id}) "
+                    f"was added to group {group_id} by {payload.added_by_username}"
+                )
+            else:
+                logger.debug(
+                    f"User {payload.added_user_id} already in members list for group {group_id}"
+                )
+        else:
+            logger.warning(
+                f"Received add user notification for unknown group: {group_id}"
             )
 
-            # Create the group state data
-            _group_state_data = GroupChatStateData(
-                group_info=new_group,
-                members=members,
-                messages=[],
-                client_metadata=client_metadata,
+    def handle_user_removed_from_group_notification(
+        self, message: UserRemovedFromGroupNotificationMessage
+    ) -> None:
+        """
+        Process notification about a user being removed from a group.
+
+        Args:
+            message: The user removed from group notification message.
+        """
+        payload: UserRemovedFromGroupNotificationPayload = message.payload
+
+        group_id = GroupId(payload.group_id)
+        group_data = self.app_state.get_group_chat_data(group_id)
+
+        # Check if the removed user is the current user
+        auth_info = self.app_state.get_auth_info()
+        current_user_id = auth_info.get("user_id")
+        is_current_user = current_user_id == payload.removed_user_id
+
+        if is_current_user:
+            # The current user was removed from the group
+            # We could either remove the group from state or mark it as inactive
+            # For now, just log the event and keep the group data
+            logger.info(
+                f"You were removed from group '{payload.group_name}' by {payload.removed_by_username}"
+                + (f" - Reason: {payload.reason}" if payload.reason else "")
             )
+            # Optionally mark the group as inactive or remove it
+            # self.app_state.remove_group(group_id)
+        elif group_data:
+            # Another user was removed, update the members list
+            updated_members = [
+                m
+                for m in group_data.members
+                if m.user_id != UserId(payload.removed_user_id)
+            ]
 
-            # Add to application state
-            self.app_state.add_or_update_group(new_group, members)
+            # Update the group in application state
+            self.app_state.add_or_update_group(group_data.group_info, updated_members)
 
-            logger.debug(f"Added new group to state from groups list: {group_id}")
+            logger.info(
+                f"User {payload.removed_username} (ID: {payload.removed_user_id}) "
+                f"was removed from group {group_id} by {payload.removed_by_username}"
+                + (f" - Reason: {payload.reason}" if payload.reason else "")
+            )
+        else:
+            logger.warning(
+                f"Received remove user notification for unknown group: {group_id}"
+            )

@@ -1,6 +1,9 @@
+import time
+from typing import Any
+
 import streamlit as st
 
-from src.client.state import ApplicationState
+from src.client.state import ApplicationState, NotificationType
 from src.client.ui.web.components.group_card import (
     group_header_component,
     group_list_component,
@@ -8,6 +11,34 @@ from src.client.ui.web.components.group_card import (
     group_message_list_component,
 )
 from src.common.models import GroupId, UserId
+
+
+def initialize_group_data(app_state: ApplicationState) -> None:
+    """
+    Initialize group data by setting up notification listeners.
+
+    Args:
+        app_state: Application state instance
+    """
+    # Add groups_loader callback function if not already set
+    if "all_groups_loaded" not in st.session_state:
+        st.session_state.all_groups_loaded = False
+        st.session_state.available_groups = []
+        st.session_state.last_groups_query_time = 0
+
+        # Add a notification listener for all groups
+        def groups_updated_callback(
+            notification_type: NotificationType, data: Any
+        ) -> None:
+            if notification_type == NotificationType.ALL_GROUPS_UPDATED:
+                st.session_state.available_groups = data
+                st.session_state.all_groups_loaded = True
+                # Update the last query timestamp when we receive data
+                st.session_state.last_groups_query_time = time.time()
+
+        # Save the callback reference to remove it later if needed
+        st.session_state.groups_callback = groups_updated_callback
+        app_state.add_notification_listener(groups_updated_callback)
 
 
 def group_chat_page() -> None:
@@ -26,6 +57,9 @@ def group_chat_page() -> None:
         st.error("Please log in first")
         return
 
+    # Initialize notification listeners for groups data
+    initialize_group_data(app_state)
+
     # Get current user information for message display and identification
     auth_info = app_state.get_auth_info()
     current_user_id = UserId(auth_info["user_id"])  # type: ignore
@@ -34,11 +68,32 @@ def group_chat_page() -> None:
     if "selected_group_id" not in st.session_state:
         st.session_state.selected_group_id = None
 
+    # Get client core instance
+    client_core = st.session_state.get("client_core")
+
     # Sidebar for group list
     with st.sidebar:
-        # Group list section
-        st.subheader("👥 Groups")
-        groups = app_state.get_all_group_chats_data()
+        # Add a refresh button for groups
+        col1, col2 = st.columns([3, 1])
+        with col1:
+            st.subheader("👥 My Groups")
+        with col2:
+            if st.button("Refresh", key="refresh_groups"):
+                if client_core:
+                    # Reset loaded flag
+                    st.session_state.all_groups_loaded = False
+                    # Get user's groups
+                    client_core.get_groups()
+                    # Get all available groups
+                    client_core.get_groups(get_all=True)
+                    st.session_state.last_groups_query_time = time.time()
+                    st.success("Refreshing groups...")
+                    # Sleep briefly to allow time for the response
+                    time.sleep(0.5)
+                    st.rerun()
+
+        # Get user's groups and all groups
+        user_groups = app_state.get_all_group_chats_data()
         user_statuses = app_state.get_user_statuses()
 
         def on_group_select(group_id: GroupId):
@@ -51,15 +106,74 @@ def group_chat_page() -> None:
             st.session_state.selected_group_id = group_id
             st.rerun()
 
+        # Display user's groups
         selected_group = group_list_component(
-            groups=groups,
+            groups=user_groups,
             user_statuses=user_statuses,
             on_group_select=on_group_select,
             selected_group_id=st.session_state.selected_group_id,
+            current_user_id=current_user_id,
         )
 
         if selected_group:
             st.session_state.selected_group_id = selected_group
+
+        # Display available groups (that the user is not a member of)
+        st.divider()
+        st.subheader("🌐 Available Groups")
+
+        # Initial load of all available groups if needed
+        # This runs only once when the app starts and client_core exists
+        # Add throttling to prevent repeated queries
+        current_time = time.time()
+        query_throttle_seconds = 5  # Only query every 5 seconds at most
+
+        if (
+            client_core
+            and not st.session_state.all_groups_loaded
+            and current_time - st.session_state.last_groups_query_time
+            > query_throttle_seconds
+        ):
+            # Request the list from the server (will be delivered via notification)
+            client_core.get_groups(get_all=True)
+            st.session_state.last_groups_query_time = current_time
+            with st.spinner("Loading available groups..."):
+                time.sleep(0.1)  # Small delay to allow server response
+
+        # Display available groups from application state
+        # The state is updated via notifications when the server responds
+        available_groups = []
+        if st.session_state.available_groups:
+            for group in st.session_state.available_groups:
+                # Check if the user is already a member of this group
+                if not app_state.is_user_member_of_group(
+                    GroupId(group["group_id"]), current_user_id
+                ):
+                    # This is a group the user is not a member of
+                    available_groups.append(group)
+
+        if available_groups:
+            for group in available_groups:
+                col1, col2 = st.columns([3, 1])
+                with col1:
+                    st.write(f"**{group['group_name']}**")
+                    if group.get("group_description"):
+                        st.write(group["group_description"])
+                with col2:
+                    if st.button("Join", key=f"join_{group['group_id']}"):
+                        if client_core:
+                            success = client_core.join_group(GroupId(group["group_id"]))
+                            if success:
+                                st.success(f"Joining {group['group_name']}...")
+                                # Sleep briefly to allow time for the response
+                                time.sleep(0.5)
+                                st.rerun()
+                            else:
+                                st.error("Failed to join group")
+        elif not st.session_state.all_groups_loaded:
+            st.info("Loading available groups...")
+        else:
+            st.info("No additional groups available to join")
 
         # Add a button to create a new group
         st.divider()
@@ -72,7 +186,6 @@ def group_chat_page() -> None:
             submit_button = st.form_submit_button("Create Group")
 
             if submit_button and group_name:
-                client_core = st.session_state.get("client_core")
                 if client_core:
                     try:
                         success = client_core.create_group(
@@ -80,6 +193,11 @@ def group_chat_page() -> None:
                         )
                         if success:
                             st.success(f"Group '{group_name}' created successfully!")
+                            # Request refreshed group lists
+                            client_core.get_groups()
+                            client_core.get_groups(get_all=True)
+                            st.session_state.last_groups_query_time = time.time()
+                            time.sleep(0.5)
                             st.rerun()
                         else:
                             st.error("Failed to create group, please try again")
@@ -102,6 +220,7 @@ def group_chat_page() -> None:
                 group_data=group_data,
                 user_statuses=user_statuses,
                 current_user_id=current_user_id,
+                app_state=app_state,
             )
 
             st.divider()
@@ -180,33 +299,37 @@ def group_chat_page() -> None:
                         if member_status and member_status.status.value == "ONLINE"
                         else "⚪"
                     )
-                    st.write(f"{status_emoji} {member_name}")
+                    role_badge = "👑" if member.role.value == "ADMIN" else ""
+                    st.write(f"{status_emoji} {member_name} {role_badge}")
 
-                # Add member button
-                new_member = st.selectbox(
-                    "Add Member",
-                    options=[
-                        (uid, status.username)
-                        for uid, status in user_statuses.items()
-                        if uid not in [m.user_id for m in group_data.members]
-                    ],
-                    format_func=lambda x: x[1],
-                )
+                # Add member button - only show if current user is admin
+                is_admin = app_state.is_user_admin_of_group(group_id, current_user_id)
 
-                if st.button("Add Member") and new_member:
-                    client_core = st.session_state.get("client_core")
-                    if client_core:
-                        try:
-                            success = client_core.add_user_to_group(
-                                group_id=group_id, user_id=new_member[0]
-                            )
-                            if success:
-                                st.success(f"Added {new_member[1]} to the group!")
-                                st.rerun()
-                            else:
-                                st.error("Failed to add member, please try again")
-                        except Exception as e:
-                            st.error(f"Error adding member: {str(e)}")
+                if is_admin:
+                    new_member = st.selectbox(
+                        "Add Member",
+                        options=[
+                            (uid, status.username)
+                            for uid, status in user_statuses.items()
+                            if uid not in [m.user_id for m in group_data.members]
+                        ],
+                        format_func=lambda x: x[1],
+                    )
+
+                    if st.button("Add Member") and new_member:
+                        client_core = st.session_state.get("client_core")
+                        if client_core:
+                            try:
+                                success = client_core.add_user_to_group(
+                                    group_id=group_id, user_id=new_member[0]
+                                )
+                                if success:
+                                    st.success(f"Added {new_member[1]} to the group!")
+                                    st.rerun()
+                                else:
+                                    st.error("Failed to add member, please try again")
+                            except Exception as e:
+                                st.error(f"Error adding member: {str(e)}")
 
         else:
             st.error("Could not find group information")
@@ -219,14 +342,18 @@ def group_chat_page() -> None:
         col1, col2, col3 = st.columns(3)
 
         with col1:
-            st.metric("Total Groups", len(groups))
+            st.metric("Total Groups", len(app_state.get_all_group_chats_data()))
 
         with col2:
             # Count total members across all groups
-            total_members = sum(len(group.members) for group in groups)
+            total_members = sum(
+                len(group.members) for group in app_state.get_all_group_chats_data()
+            )
             st.metric("Total Members", total_members)
 
         with col3:
             # Calculate total message count across all groups
-            total_messages = sum(len(group.messages) for group in groups)
+            total_messages = sum(
+                len(group.messages) for group in app_state.get_all_group_chats_data()
+            )
             st.metric("Total Messages", total_messages)

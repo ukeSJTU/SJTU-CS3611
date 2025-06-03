@@ -151,14 +151,24 @@ class ClientCore:
                 self.group_chat_handler.handle_leave_group_response(message)
             elif message.type == MessageType.USER_LEFT_GROUP_NOTIFICATION:
                 self.group_chat_handler.handle_user_left_group_notification(message)
-            elif message.type == MessageType.GET_MY_GROUPS_RESPONSE:
-                self.group_chat_handler.handle_get_my_groups_response(message)
+            elif message.type == MessageType.GET_GROUPS_RESPONSE:
+                self.group_chat_handler.handle_get_groups_response(message)
             elif message.type == MessageType.SEND_GROUP_CHAT_MESSAGE_ACK:
                 self.group_chat_handler.handle_group_chat_message_sent_ack(message)
             elif message.type == MessageType.RECEIVE_GROUP_CHAT_MESSAGE_NOTIFICATION:
                 self.group_chat_handler.handle_group_message_notification(message)
             elif message.type == MessageType.GROUP_CHAT_MESSAGE_RECALL_NOTIFICATION:
                 self.group_chat_handler.handle_group_chat_message_recall_notification(
+                    message
+                )
+            elif message.type == MessageType.ADD_USER_TO_GROUP_RESPONSE:
+                self.group_chat_handler.handle_add_user_to_group_response(message)
+            elif message.type == MessageType.REMOVE_USER_FROM_GROUP_RESPONSE:
+                self.group_chat_handler.handle_remove_user_from_group_response(message)
+            elif message.type == MessageType.USER_ADDED_TO_GROUP_NOTIFICATION:
+                self.group_chat_handler.handle_user_added_to_group_notification(message)
+            elif message.type == MessageType.USER_REMOVED_FROM_GROUP_NOTIFICATION:
+                self.group_chat_handler.handle_user_removed_from_group_notification(
                     message
                 )
 
@@ -314,6 +324,21 @@ class ClientCore:
             bool: True if request was sent successfully
         """
         return self.group_chat_service.get_my_groups()
+
+    def get_groups(self, get_all: bool = False, user_id: Optional[str] = None) -> bool:
+        """
+        Request a list of groups based on parameters.
+
+        Args:
+            get_all: If True, request all groups on the server
+            user_id: If provided, request groups for this specific user
+
+        If neither parameter is provided, returns the current user's groups.
+
+        Returns:
+            bool: True if request was sent successfully
+        """
+        return self.group_chat_service.get_groups(get_all, user_id)
 
     def send_group_chat_message(self, group_id: GroupId, message: str) -> bool:
         """

@@ -115,6 +115,7 @@ async def _create_group_members_table(db: aiosqlite.Connection) -> None:
             group_id TEXT NOT NULL,
             user_id TEXT NOT NULL,
             joined_at TIMESTAMP NOT NULL,
+            role TEXT NOT NULL DEFAULT 'MEMBER',
             UNIQUE(group_id, user_id),
             FOREIGN KEY (group_id) REFERENCES groups (group_id),
             FOREIGN KEY (user_id) REFERENCES users (user_id)
