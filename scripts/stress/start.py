@@ -10,16 +10,24 @@ import argparse
 import asyncio
 import json
 import os
+import socket
+import subprocess
 import time
-from typing import Dict, Type
+from pathlib import Path
+from typing import Dict, Optional, Type
 
 # Import stress test scenarios
 from scripts.stress.scenarios.base_scenario import StressTestScenario
 from scripts.stress.scenarios.concurrent_login_scenario import ConcurrentLoginScenario
 from scripts.stress.scenarios.group_chat_scenario import GroupChatScenario
 from scripts.stress.scenarios.private_chat_scenario import PrivateChatScenario
-from src.common.config import ClientConfig, load_client_config
-from src.common.env import DEFAULT_CLIENT_CONFIG_PATH
+from src.common.config import (
+    ClientConfig,
+    ServerConfig,
+    load_client_config,
+    load_server_config,
+)
+from src.common.env import DEFAULT_CLIENT_CONFIG_PATH, DEFAULT_SERVER_CONFIG_PATH
 from src.common.logger import logger, setup_logging
 
 # Map of scenario names to scenario classes
@@ -53,6 +61,25 @@ def parse_arguments() -> argparse.Namespace:
         type=str,
         default=DEFAULT_CLIENT_CONFIG_PATH,
         help="Path to client configuration file",
+    )
+
+    # Server management options
+    parser.add_argument(
+        "--manage_server",
+        action="store_true",
+        help="Start and manage server automatically for testing",
+    )
+    parser.add_argument(
+        "--server_config_file",
+        type=str,
+        default=DEFAULT_SERVER_CONFIG_PATH,
+        help="Path to server configuration file (used when manage_server=True)",
+    )
+    parser.add_argument(
+        "--server_script",
+        type=str,
+        default="src/server/main.py",
+        help="Path to server script to run (used when manage_server=True)",
     )
 
     # Test parameters
@@ -166,6 +193,146 @@ def create_default_client_config() -> ClientConfig:
     )
 
 
+def is_server_running(host: str, port: int) -> bool:
+    """
+    Check if a server is running at the specified host and port.
+
+    Args:
+        host: The hostname or IP address
+        port: The port number
+
+    Returns:
+        True if server is running, False otherwise
+    """
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            sock.settimeout(2)
+            result = sock.connect_ex((host, port))
+            return result == 0
+    except Exception:
+        return False
+
+
+async def wait_for_server_ready(host: str, port: int, timeout: int = 30) -> bool:
+    """
+    Wait for server to be ready at the specified host and port.
+
+    Args:
+        host: The hostname or IP address
+        port: The port number
+        timeout: Maximum time to wait in seconds
+
+    Returns:
+        True if server is ready, False if timeout occurred
+    """
+    start_time = time.time()
+    while time.time() - start_time < timeout:
+        if is_server_running(host, port):
+            logger.info(f"Server is ready on {host}:{port}")
+            return True
+        await asyncio.sleep(1)
+
+    logger.error(f"Server failed to start within {timeout} seconds")
+    return False
+
+
+async def start_server(
+    server_config: ServerConfig, server_script: str, test_db_path: str
+) -> Optional[subprocess.Popen]:
+    """
+    Start the server for testing.
+
+    Args:
+        server_config: Server configuration
+        server_script: Path to the server script
+        test_db_path: Path to test database
+
+    Returns:
+        Server process or None if failed
+    """
+    try:
+        # Check if server is already running
+        if is_server_running(server_config.server_host, server_config.server_port):
+            logger.info(
+                f"Server already running on {server_config.server_host}:{server_config.server_port}"
+            )
+            return None
+
+        logger.info(
+            f"Starting server on {server_config.server_host}:{server_config.server_port}"
+        )
+
+        script_path = Path(server_script)
+        if not script_path.exists():
+            logger.error(f"Server script not found: {script_path}")
+            return None
+
+        # Start server with test database
+        cmd = [
+            "python",
+            str(script_path),
+            "--host",
+            server_config.server_host,
+            "--port",
+            str(server_config.server_port),
+            "--database",
+            test_db_path,
+            "--test_mode",
+        ]
+
+        # Set environment variables for test mode
+        env = os.environ.copy()
+        env["DB_PATH"] = test_db_path
+        env["TEST_MODE"] = "1"
+
+        server_process = subprocess.Popen(
+            cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env
+        )
+
+        # Wait for server to be ready
+        if await wait_for_server_ready(
+            server_config.server_host, server_config.server_port
+        ):
+            logger.info(f"Server started successfully (PID: {server_process.pid})")
+            return server_process
+        else:
+            # Kill the process if it didn't start properly
+            server_process.terminate()
+            return None
+
+    except Exception as e:
+        logger.error(f"Failed to start server: {e}")
+        return None
+
+
+async def stop_server(server_process: subprocess.Popen) -> None:
+    """
+    Stop the server process.
+
+    Args:
+        server_process: Server process to stop
+    """
+    if server_process:
+        try:
+            logger.info(f"Stopping server (PID: {server_process.pid})")
+
+            # Try graceful termination
+            server_process.terminate()
+
+            try:
+                server_process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                # Force kill if it doesn't terminate
+                logger.warning("Server didn't stop gracefully, forcing shutdown")
+                server_process.kill()
+                server_process.wait()
+
+            logger.info("Server stopped successfully")
+
+        except Exception as e:
+            logger.error(f"Error stopping server: {e}")
+
+
 async def main() -> None:
     """Main entry point for the stress test runner."""
     args = parse_arguments()
@@ -201,6 +368,38 @@ async def main() -> None:
         if args.server_port:
             client_config.server_port = args.server_port
 
+    # Start server if requested
+    server_process = None
+    if args.manage_server:
+        try:
+            server_config = load_server_config(config_path=args.server_config_file)
+
+            # Apply command line overrides for server host/port if specified
+            if args.server_host:
+                server_config.server_host = args.server_host
+            if args.server_port:
+                server_config.server_port = args.server_port
+
+            # Update client config to match server config
+            client_config.server_host = server_config.server_host
+            client_config.server_port = server_config.server_port
+
+            # Start the server
+            server_process = await start_server(
+                server_config=server_config,
+                server_script=args.server_script,
+                test_db_path=args.test_db_path,
+            )
+
+            if not server_process:
+                logger.warning(
+                    "Could not start server, continuing with existing server if available"
+                )
+
+        except Exception as e:
+            logger.error(f"Failed to start server: {e}")
+            logger.warning("Continuing with existing server if available")
+
     # Get the scenario class
     scenario_class = SCENARIO_MAP.get(args.scenario)
     if not scenario_class:
@@ -220,26 +419,31 @@ async def main() -> None:
         f"Server target: {client_config.server_host}:{client_config.server_port}"
     )
 
-    # Execute the scenario
-    report = await scenario_instance.execute()
+    try:
+        # Execute the scenario
+        report = await scenario_instance.execute()
 
-    logger.info(f"Stress test finished for scenario: {args.scenario}")
+        logger.info(f"Stress test finished for scenario: {args.scenario}")
 
-    # Print report to console
-    print("\n" + "=" * 30 + " TEST REPORT " + "=" * 30)
-    print(
-        json.dumps(report, indent=4, default=str)
-    )  # default=str handles non-serializable objects
-    print("=" * 73)
+        # Print report to console
+        print("\n" + "=" * 30 + " TEST REPORT " + "=" * 30)
+        print(
+            json.dumps(report, indent=4, default=str)
+        )  # default=str handles non-serializable objects
+        print("=" * 73)
 
-    # Save report to file
-    if args.report_file:
-        try:
-            with open(args.report_file, "w") as f:
-                json.dump(report, f, indent=4, default=str)
-            logger.info(f"Report saved to {args.report_file}")
-        except Exception as e:
-            logger.error(f"Failed to save report to {args.report_file}: {e}")
+        # Save report to file
+        if args.report_file:
+            try:
+                with open(args.report_file, "w") as f:
+                    json.dump(report, f, indent=4, default=str)
+                logger.info(f"Report saved to {args.report_file}")
+            except Exception as e:
+                logger.error(f"Failed to save report to {args.report_file}: {e}")
+    finally:
+        # Stop server if we started it
+        if server_process:
+            await stop_server(server_process)
 
 
 if __name__ == "__main__":
