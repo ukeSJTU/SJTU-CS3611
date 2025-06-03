@@ -46,6 +46,22 @@ class StressTestScenario(ABC):
         self.stats_collector = StatsCollector()
         self.active_clients: List[ClientCore] = []
 
+    def update_client_config(self, new_config: ClientConfig) -> None:
+        """
+        Update the client configuration.
+
+        This method allows updating the client configuration during runtime,
+        which is useful for parameter sweeps where server configuration might change.
+
+        Args:
+            new_config: New client configuration to use
+        """
+        logger.debug(
+            f"[{self.scenario_name}] Updating client config: "
+            f"{new_config.server_host}:{new_config.server_port}"
+        )
+        self.client_config = new_config
+
     async def setup(self) -> None:
         """
         Set up the test environment.
@@ -104,9 +120,30 @@ class StressTestScenario(ABC):
             Configured ClientCore instance
         """
         app_state = ApplicationState()
-        client = ClientCore(self.client_config, app_state)
+
+        # 使用当前最新的配置创建客户端
+        # 这确保在参数扫描期间服务器重启后，客户端使用正确的连接信息
+        current_config = self.client_config
+        logger.debug(
+            f"[{self.scenario_name}] Creating client with config: "
+            f"{current_config.server_host}:{current_config.server_port}"
+        )
+
+        client = ClientCore(current_config, app_state)
         self.active_clients.append(client)
         return client
+
+    def get_current_server_info(self) -> Dict[str, Any]:
+        """
+        Get current server connection information.
+
+        Returns:
+            Dictionary containing current server host and port
+        """
+        return {
+            "server_host": self.client_config.server_host,
+            "server_port": self.client_config.server_port,
+        }
 
     async def teardown(self) -> None:
         """
@@ -119,7 +156,10 @@ class StressTestScenario(ABC):
         logger.info(f"[{self.scenario_name}] Tearing down scenario...")
         for client_core in self.active_clients:
             if client_core.is_connected:
-                client_core.disconnect()
+                try:
+                    client_core.disconnect()
+                except Exception as e:
+                    logger.debug(f"Error disconnecting client: {e}")
         self.active_clients.clear()
         await self._teardown_scenario_specific_data()
 
@@ -143,7 +183,12 @@ class StressTestScenario(ABC):
             Dictionary containing test report data
         """
         logger.info(f"[{self.scenario_name}] Generating report...")
-        return self.stats_collector.get_summary()
+        report = self.stats_collector.get_summary()
+
+        # 添加服务器配置信息到报告中
+        report["server_config"] = self.get_current_server_info()
+
+        return report
 
     async def execute(self) -> Dict[str, Any]:
         """
@@ -158,6 +203,11 @@ class StressTestScenario(ABC):
         Returns:
             Dictionary containing test results and metrics
         """
+        logger.info(
+            f"[{self.scenario_name}] Starting test execution with server: "
+            f"{self.client_config.server_host}:{self.client_config.server_port}"
+        )
+
         await self.setup()
         start_time = time.monotonic()
         await self.run_test_logic()
