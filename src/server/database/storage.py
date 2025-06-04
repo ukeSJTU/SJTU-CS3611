@@ -1488,7 +1488,7 @@ class DatabaseStorageService(IStorage):
             return []
 
 
-class RedisCachedStorageServiceWithDecorators(IStorage):
+class RedisCachedStorageService(IStorage):
     """Redis-cached implementation of IStorage."""
 
     def __init__(self, underlying_storage: IStorage, redis_url: str):
