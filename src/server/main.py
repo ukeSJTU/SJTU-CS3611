@@ -2,12 +2,11 @@ import argparse
 import asyncio
 import signal
 import sys
-
 from typing import Optional
+
 from src.common.config import load_server_config
 from src.common.logger import DEFAULT_FILE_LOG_LEVEL, logger, setup_logging
-
-from .app import ChatServerApplication
+from src.server.app import ChatServerApplication
 
 
 async def main_async():
