@@ -48,38 +48,66 @@ class PrivateChatScenario(StressTestScenario):
         """Setup test users and collect their UserIds for private messaging."""
         logger.info(f"[{self.scenario_name}] Setting up users for private chat...")
 
-        await initialize_database(self.db_path)
-
-        async with aiosqlite.connect(self.db_path) as db:
-            # Create test users (ignore unique constraint errors for existing users)
-            await seed_user_simple(db, self.common_args.num_clients)
-
-            # Collect actual UserIds from database
-            logger.info(f"[{self.scenario_name}] Collecting UserIds for test users...")
-            for i in range(self.common_args.num_clients):
-                username = f"user_{i + 1:04d}"
-                user = await get_user_by_username(db, username)
-                if user:
-                    self.user_mapping[username] = user.user_id
-                    logger.info(
-                        f"[{self.scenario_name}] User {username} -> {user.user_id}"
-                    )
-                else:
-                    logger.error(
-                        f"[{self.scenario_name}] Failed to find user {username} in database"
-                    )
-
+        try:
+            # Initialize database
+            await initialize_database(self.db_path)
             logger.info(
-                f"[{self.scenario_name}] Collected {len(self.user_mapping)} user mappings"
-            )
-            logger.info(
-                f"[{self.scenario_name}] User mapping: {dict(self.user_mapping)}"
+                f"[{self.scenario_name}] Database initialized at {self.db_path}"
             )
 
-            if len(self.user_mapping) < 2:
-                logger.error(
-                    f"[{self.scenario_name}] Need at least 2 users for private chat, got {len(self.user_mapping)}"
+            async with aiosqlite.connect(self.db_path) as db:
+                # Create test users
+                users = await seed_user_simple(db, self.common_args.num_clients)
+                logger.info(
+                    f"[{self.scenario_name}] Created/verified {len(users)} test users"
                 )
+
+                # Verify all users exist in database
+                total_users = 0
+                cursor = await db.execute("SELECT COUNT(*) FROM users")
+                row = await cursor.fetchone()
+                if row:
+                    total_users = row[0]
+                await cursor.close()
+
+                logger.info(
+                    f"[{self.scenario_name}] Total users in database: {total_users}"
+                )
+
+                if total_users < self.common_args.num_clients:
+                    logger.warning(
+                        f"[{self.scenario_name}] Not all required users are available. "
+                        f"Needed: {self.common_args.num_clients}, Available: {total_users}"
+                    )
+
+                # Collect actual UserIds from database
+                logger.info(
+                    f"[{self.scenario_name}] Collecting UserIds for test users..."
+                )
+                for i in range(self.common_args.num_clients):
+                    username = f"user_{i + 1:04d}"
+                    user = await get_user_by_username(db, username)
+                    if user:
+                        self.user_mapping[username] = user.user_id
+                        logger.debug(
+                            f"[{self.scenario_name}] User {username} -> {user.user_id}"
+                        )
+                    else:
+                        logger.error(
+                            f"[{self.scenario_name}] Failed to find user {username} in database"
+                        )
+
+                logger.info(
+                    f"[{self.scenario_name}] Collected {len(self.user_mapping)} user mappings"
+                )
+
+                if len(self.user_mapping) < 2:
+                    logger.error(
+                        f"[{self.scenario_name}] Need at least 2 users for private chat, got {len(self.user_mapping)}"
+                    )
+        except Exception as e:
+            logger.error(f"[{self.scenario_name}] Error during setup: {e}")
+            raise
 
     async def _run_single_client_simulation(self, client_id: int) -> None:
         """Simulate private chat activity for one client."""

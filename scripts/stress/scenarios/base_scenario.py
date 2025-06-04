@@ -71,7 +71,24 @@ class StressTestScenario(ABC):
         - Registers test users and fills mock data
         """
         logger.info(f"[{self.scenario_name}] Setting up scenario...")
+
+        # Force all scenarios to clean up their databases properly
+        await self._ensure_clean_database()
+
         await self._setup_scenario_specific_data()
+
+    async def _ensure_clean_database(self) -> None:
+        """
+        Ensure that the database is in a clean state before the test.
+
+        This helps prevent issues with previous test runs leaving data
+        that could cause conflicts (like unique constraint violations).
+        """
+        # This is implemented by main.py's reset_test_database function
+        # Just log a reminder here for debugging purposes
+        logger.info(
+            f"[{self.scenario_name}] Database reset should have been completed by main.py"
+        )
 
     @abstractmethod
     async def _setup_scenario_specific_data(self) -> None:

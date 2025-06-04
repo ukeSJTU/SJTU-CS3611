@@ -119,6 +119,7 @@ async def seed_user_simple(db: aiosqlite.Connection, count: int) -> List[User]:
         成功创建的用户对象列表
     """
     created_users = []
+    existing_users = 0
 
     for i in range(count):
         try:
@@ -136,12 +137,32 @@ async def seed_user_simple(db: aiosqlite.Connection, count: int) -> List[User]:
             if user:
                 created_users.append(user)
                 logger.info(f"成功创建种子用户: {username}")
+            else:
+                # Check if this was due to a UNIQUE constraint - the user already exists
+                # Since create_user returns None on failure, we need to manually check
+                cursor = await db.execute(
+                    "SELECT * FROM users WHERE username = ?", (username,)
+                )
+                existing_user = await cursor.fetchone()
+                await cursor.close()
+
+                if existing_user:
+                    existing_users += 1
+                    logger.info(f"种子用户已存在: {username}")
+                else:
+                    logger.error(f"创建种子用户 {username} 失败: 原因未知")
 
         except Exception as e:
-            logger.error(f"创建种子用户 {username} 时发生错误: {str(e)}")
+            if "UNIQUE constraint failed" in str(e):
+                existing_users += 1
+                logger.info(f"种子用户已存在: {username}")
+            else:
+                logger.error(f"创建种子用户 {username} 时发生错误: {str(e)}")
             continue
 
-    logger.info(f"简单种子用户创建完成，成功创建 {len(created_users)}/{count} 个用户")
+    logger.info(
+        f"简单种子用户创建完成，成功创建 {len(created_users)}/{count} 个用户，已存在 {existing_users} 个用户"
+    )
     return created_users
 
 

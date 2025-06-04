@@ -414,6 +414,42 @@ def get_report_filename(args: argparse.Namespace) -> str:
     return str(output_dir / f"{filename}.json")
 
 
+async def reset_test_database(test_db_path: str) -> None:
+    """
+    Reset the test database by deleting and recreating it.
+
+    This ensures that each test run starts with a clean database,
+    preventing issues with unique constraints from previous test runs.
+
+    Args:
+        test_db_path: Path to the test database file
+    """
+    try:
+        db_path = Path(test_db_path)
+
+        # Check if database file exists and delete it
+        if db_path.exists():
+            logger.info(f"Removing existing test database: {test_db_path}")
+            os.remove(test_db_path)
+
+        # Also check for journal files and WAL files
+        wal_file = db_path.with_suffix(db_path.suffix + "-wal")
+        if wal_file.exists():
+            os.remove(wal_file)
+
+        shm_file = db_path.with_suffix(db_path.suffix + "-shm")
+        if shm_file.exists():
+            os.remove(shm_file)
+
+        journal_file = db_path.with_suffix(db_path.suffix + "-journal")
+        if journal_file.exists():
+            os.remove(journal_file)
+
+        logger.info("Database reset completed successfully")
+    except Exception as e:
+        logger.error(f"Error resetting database: {e}")
+
+
 async def main() -> None:
     """Main entry point for the stress test runner."""
     args = parse_arguments()
@@ -428,6 +464,9 @@ async def main() -> None:
     # Setup logging with the same base filename
     log_filename = f"logs/stress_runner_{report_base}.log"
     setup_logging(console_level=args.log_level, file_path=log_filename)
+
+    # Reset the test database before starting the test
+    await reset_test_database(args.test_db_path)
 
     # Load client configuration or create default if file not found
     try:

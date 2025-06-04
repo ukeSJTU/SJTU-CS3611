@@ -48,15 +48,43 @@ class ConcurrentLoginScenario(StressTestScenario):
         This method initializes a test database and creates user accounts
         for the concurrent login tests.
         """
-        logger.info(f"[{self.scenario_name}] Ensuring users for login exist...")
+        logger.info(f"[{self.scenario_name}] Creating users for login testing...")
 
-        # Initialize test database
-        await initialize_database(self.db_path)
+        try:
+            # Initialize test database
+            await initialize_database(self.db_path)
+            logger.info(
+                f"[{self.scenario_name}] Database initialized at {self.db_path}"
+            )
 
-        # Create test users
-        async with aiosqlite.connect(self.db_path) as db:
-            # Create the necessary number of test users
-            await seed_user_simple(db, self.common_args.num_clients)
+            # Create test users
+            async with aiosqlite.connect(self.db_path) as db:
+                # Create the necessary number of test users
+                users = await seed_user_simple(db, self.common_args.num_clients)
+                logger.info(
+                    f"[{self.scenario_name}] Created/verified {len(users)} test users"
+                )
+
+                # Verify all needed users are available
+                total_users = 0
+                cursor = await db.execute("SELECT COUNT(*) FROM users")
+                row = await cursor.fetchone()
+                if row:
+                    total_users = row[0]
+                await cursor.close()
+
+                logger.info(
+                    f"[{self.scenario_name}] Total users in database: {total_users}"
+                )
+
+                if total_users < self.common_args.num_clients:
+                    logger.warning(
+                        f"[{self.scenario_name}] Not all required users are available. "
+                        f"Needed: {self.common_args.num_clients}, Available: {total_users}"
+                    )
+        except Exception as e:
+            logger.error(f"[{self.scenario_name}] Error during setup: {e}")
+            raise
 
     async def _run_single_client_simulation(self, client_id: int) -> None:
         """
