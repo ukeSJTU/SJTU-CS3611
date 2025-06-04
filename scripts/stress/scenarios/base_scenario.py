@@ -150,6 +150,42 @@ class StressTestScenario(ABC):
         self.active_clients.append(client)
         return client
 
+    def get_client_logger(self, client_id: int):
+        """
+        Create a client-specific logger that includes client ID in messages.
+
+        Args:
+            client_id: ID of the client
+
+        Returns:
+            A function that logs with client ID prefix
+        """
+
+        def log_with_client_id(level: str, message: str):
+            """Log a message with client ID prefix."""
+            if level.upper() == "DEBUG":
+                logger.debug(
+                    f"[{self.scenario_name}][Client-{client_id:04d}] {message}"
+                )
+            elif level.upper() == "INFO":
+                logger.info(f"[{self.scenario_name}][Client-{client_id:04d}] {message}")
+            elif level.upper() == "WARNING":
+                logger.warning(
+                    f"[{self.scenario_name}][Client-{client_id:04d}] {message}"
+                )
+            elif level.upper() == "ERROR":
+                logger.error(
+                    f"[{self.scenario_name}][Client-{client_id:04d}] {message}"
+                )
+            elif level.upper() == "CRITICAL":
+                logger.critical(
+                    f"[{self.scenario_name}][Client-{client_id:04d}] {message}"
+                )
+            else:
+                logger.info(f"[{self.scenario_name}][Client-{client_id:04d}] {message}")
+
+        return log_with_client_id
+
     def get_current_server_info(self) -> Dict[str, Any]:
         """
         Get current server connection information.

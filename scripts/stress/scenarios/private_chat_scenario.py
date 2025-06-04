@@ -111,17 +111,16 @@ class PrivateChatScenario(StressTestScenario):
 
     async def _run_single_client_simulation(self, client_id: int) -> None:
         """Simulate private chat activity for one client."""
+        # Create a client-specific logger
+        client_log = self.get_client_logger(client_id)
+
         username = f"user_{client_id + 1:04d}"
         password = f"password{client_id + 1}"
 
-        logger.info(
-            f"[{self.scenario_name}] Client {client_id} ({username}) starting simulation"
-        )
+        client_log("INFO", f"Starting private chat simulation with username {username}")
 
         if username not in self.user_mapping:
-            logger.error(
-                f"[{self.scenario_name}] Client {client_id} user {username} not found in mapping"
-            )
+            client_log("ERROR", f"User {username} not found in mapping")
             return
 
         # Create and connect client
@@ -131,12 +130,13 @@ class PrivateChatScenario(StressTestScenario):
         await self.stats_collector.record_event_start("connection", client_id)
 
         if not client_core.connect():
+            client_log("ERROR", "Failed to connect to server")
             await self.stats_collector.record_event_end(
                 "connection", client_id, success=False, error="connection_failed"
             )
-            logger.error(f"[{self.scenario_name}] Client {client_id} failed to connect")
             return
 
+        client_log("INFO", "Successfully connected to server")
         await self.stats_collector.record_event_end(
             "connection", client_id, success=True
         )
@@ -145,14 +145,14 @@ class PrivateChatScenario(StressTestScenario):
         await self.stats_collector.record_event_start("login", client_id)
 
         if not client_core.login(username, password):
+            client_log("ERROR", "Failed to send login request")
             await self.stats_collector.record_event_end(
                 "login", client_id, success=False, error="login_request_failed"
             )
-            logger.error(
-                f"[{self.scenario_name}] Client {client_id} failed to send login request"
-            )
             client_core.disconnect()
             return
+
+        client_log("INFO", "Login request sent, waiting for authentication")
 
         # Wait for authentication
         login_success = False
@@ -165,18 +165,21 @@ class PrivateChatScenario(StressTestScenario):
             await asyncio.sleep(0.1)
 
         if not login_success:
+            client_log("ERROR", "Login failed or timed out")
             await self.stats_collector.record_event_end(
                 "login", client_id, success=False, error="login_timeout"
             )
-            logger.error(f"[{self.scenario_name}] Client {client_id} login timed out")
             client_core.disconnect()
             return
 
+        client_log("INFO", "Successfully authenticated")
         await self.stats_collector.record_event_end("login", client_id, success=True)
-        logger.info(f"[{self.scenario_name}] Client {client_id} logged in successfully")
 
         # Send private messages using correct user IDs
         for msg_num in range(self.messages_per_client):
+            client_log(
+                "INFO", f"Sending message {msg_num + 1}/{self.messages_per_client}"
+            )
             await self._send_private_message(
                 client_id, client_core, username, msg_num + 1
             )
@@ -185,39 +188,32 @@ class PrivateChatScenario(StressTestScenario):
             if msg_num < self.messages_per_client - 1:
                 await asyncio.sleep(self.message_interval_sec)
 
-        logger.info(
-            f"[{self.scenario_name}] Client {client_id} completed all message attempts"
-        )
+        client_log("INFO", "Completed all message attempts")
 
         # Hold connection
+        client_log(
+            "INFO", f"Holding connection for {self.common_args.duration_sec} seconds"
+        )
         await asyncio.sleep(self.common_args.duration_sec)
 
         # Disconnect
+        client_log("INFO", "Disconnecting from server")
         client_core.disconnect()
-        logger.info(
-            f"[{self.scenario_name}] Client {client_id} completed private chat simulation"
-        )
+        client_log("INFO", "Private chat simulation completed")
 
     async def _send_private_message(
         self, client_id: int, client_core, username: str, msg_num: int
     ) -> None:
         """Send a private message to a random existing user using correct user ID."""
-        # Debug: Print current user mapping
-        logger.info(
-            f"[{self.scenario_name}] DEBUG: Full user mapping: {dict(self.user_mapping)}"
-        )
-        logger.info(f"[{self.scenario_name}] DEBUG: Current user: {username}")
+        # Get client-specific logger
+        client_log = self.get_client_logger(client_id)
 
         # Get available recipients (exclude current user)
         available_usernames = [un for un in self.user_mapping.keys() if un != username]
-        logger.info(
-            f"[{self.scenario_name}] DEBUG: Available recipients: {available_usernames}"
-        )
+        client_log("DEBUG", f"Available recipients: {available_usernames}")
 
         if not available_usernames:
-            logger.warning(
-                f"[{self.scenario_name}] Client {client_id} has no available recipients"
-            )
+            client_log("WARNING", "No available recipients")
             return
 
         # Choose random recipient
@@ -226,8 +222,9 @@ class PrivateChatScenario(StressTestScenario):
 
         message = f"Private message {msg_num} from {username} to {recipient_username}"
 
-        logger.info(
-            f"[{self.scenario_name}] Client {client_id} sending to {recipient_username} (ID: {recipient_user_id}): {message}"
+        client_log(
+            "INFO",
+            f"Sending to {recipient_username} (ID: {recipient_user_id}): {message}",
         )
 
         await self.stats_collector.record_event_start("private_message_send", client_id)
@@ -236,32 +233,26 @@ class PrivateChatScenario(StressTestScenario):
             success = client_core.send_private_chat_message(recipient_user_id, message)
 
             if success:
+                client_log("INFO", f"Message {msg_num} sent successfully")
                 await self.stats_collector.record_event_end(
                     "private_message_send", client_id, success=True
                 )
                 await self.stats_collector.record_custom_metric(
                     "private_messages_sent", 1
                 )
-                logger.info(
-                    f"[{self.scenario_name}] Client {client_id} sent message {msg_num} successfully"
-                )
             else:
+                client_log("WARNING", f"Failed to send message {msg_num}")
                 await self.stats_collector.record_event_end(
                     "private_message_send",
                     client_id,
                     success=False,
                     error="send_request_failed",
                 )
-                logger.warning(
-                    f"[{self.scenario_name}] Client {client_id} failed to send message {msg_num}"
-                )
 
         except Exception as e:
+            client_log("ERROR", f"Message {msg_num} exception: {e}")
             await self.stats_collector.record_event_end(
                 "private_message_send", client_id, success=False, error=str(e)
-            )
-            logger.error(
-                f"[{self.scenario_name}] Client {client_id} message {msg_num} exception: {e}"
             )
 
     async def _teardown_scenario_specific_data(self) -> None:

@@ -101,9 +101,14 @@ class ConcurrentLoginScenario(StressTestScenario):
         Args:
             client_id: ID of the simulated client
         """
+        # Create a client-specific logger
+        client_log = self.get_client_logger(client_id)
+
         # Create a username/password based on client_id
         username = f"user_{client_id + 1:04d}"  # user_0001, user_0002, etc.
         password = f"password{client_id + 1}"  # password1, password2, etc.
+
+        client_log("INFO", f"Starting login simulation with username {username}")
 
         # Create client
         client_core = await self.create_client()
@@ -113,12 +118,14 @@ class ConcurrentLoginScenario(StressTestScenario):
 
         # Try to connect
         if not client_core.connect():
+            client_log("ERROR", "Failed to connect to server")
             await self.stats_collector.record_event_end(
                 "connection", client_id, success=False, error="connect_failed"
             )
             return
 
         # Record successful connection
+        client_log("INFO", "Successfully connected to server")
         await self.stats_collector.record_event_end(
             "connection", client_id, success=True
         )
@@ -130,11 +137,14 @@ class ConcurrentLoginScenario(StressTestScenario):
         login_request_sent = client_core.login(username, password)
 
         if not login_request_sent:
+            client_log("ERROR", "Failed to send login request")
             await self.stats_collector.record_event_end(
                 "login", client_id, success=False, error="login_request_failed"
             )
             client_core.disconnect()
             return
+
+        client_log("INFO", "Login request sent, waiting for authentication")
 
         # Wait for login to complete
         login_success = False
@@ -147,6 +157,7 @@ class ConcurrentLoginScenario(StressTestScenario):
             await asyncio.sleep(0.1)
 
         if login_success:
+            client_log("INFO", "Successfully authenticated")
             await self.stats_collector.record_event_end(
                 "login", client_id, success=True
             )
@@ -158,13 +169,18 @@ class ConcurrentLoginScenario(StressTestScenario):
 
             # Hold connection if specified
             if self.hold_connection_sec > 0:
+                client_log(
+                    "INFO", f"Holding connection for {self.hold_connection_sec} seconds"
+                )
                 await asyncio.sleep(self.hold_connection_sec)
         else:
+            client_log("ERROR", "Login failed or timed out")
             await self.stats_collector.record_event_end(
                 "login", client_id, success=False, error="login_timeout_or_failed"
             )
 
         # Disconnect
+        client_log("INFO", "Disconnecting from server")
         client_core.disconnect()
 
     async def _teardown_scenario_specific_data(self) -> None:
