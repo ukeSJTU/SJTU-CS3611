@@ -3,19 +3,20 @@ Parameter sweep analyzer for stress testing.
 Automatically varies input parameters and generates performance analysis.
 """
 
-import asyncio
 import argparse
+import asyncio
 import json
-import numpy as np
-import matplotlib.pyplot as plt
-import subprocess
-import socket
-import time
 import os
+import socket
+import subprocess
+import sys
+import time
 from datetime import datetime
 from pathlib import Path
-from typing import List, Dict, Any, Union, Optional, Sequence
-import sys
+from typing import Any, Dict, List, Optional, Sequence, Union
+
+import matplotlib.pyplot as plt
+import numpy as np
 
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
@@ -23,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 from scripts.stress.scenarios.group_chat_scenario import GroupChatScenario
 from scripts.stress.scenarios.private_chat_scenario import PrivateChatScenario
 from src.common.config import load_client_config
-from src.common.logger import setup_logging, logger
+from src.common.logger import logger, setup_logging
 
 
 class ParameterSweepAnalyzer:
@@ -893,7 +894,7 @@ async def main():
         return
 
     # Setup fixed parameters
-    fixed_params = {"duration_sec": args.duration_sec, "login_timeout_sec": 15}
+    fixed_params = {"duration_sec": args.duration_sec, "timeout_sec": 15}
 
     # Add fixed parameters based on what we're NOT sweeping
     if args.sweep_param != "num_clients":
