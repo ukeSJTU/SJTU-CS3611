@@ -22,7 +22,8 @@ from src.common.network import (
     read_header_async,
 )
 from src.server.communication import ClientCommunicator, IClientCommunicator
-from src.server.database.storage import DatabaseStorageService, IStorage
+from src.server.database import get_storage_service
+from src.server.database.storage import IStorage
 from src.server.handlers import MESSAGE_HANDLER_MAP, HandlerContext
 from src.server.session import ClientSessionInfo, SessionManager
 from src.utils.protocol import MessageType
@@ -59,17 +60,23 @@ class ChatServerApplication:
     def _initialize_storage(self, config: ServerConfig) -> IStorage:
         """Initialize the appropriate storage backend based on configuration."""
 
-        base_storage = DatabaseStorageService(config.storage.sqlite_db_path)
+        # Check if Redis is configured
+        redis_url = getattr(config.storage, "redis_url", None)
+        if redis_url:
+            logger.info(
+                f"Attempting to initialize Redis-cached storage with URL: {redis_url}"
+            )
+            try:
+                # Use the factory function from the database module
+                storage = get_storage_service(config.storage.sqlite_db_path, redis_url)
+                return storage
+            except Exception as e:
+                logger.warning(
+                    f"Failed to set up Redis connection: {str(e)}. Falling back to direct database access."
+                )
 
-        # TODO: Check if Redis is configured
-        # if hasattr(config.storage, "redis_url") and config.storage.redis_url:
-        #     logger.info(
-        #         f"Initializing Redis-cached storage with URL: {config.storage.redis_url}"
-        #     )
-        #     return RedisCachedStorageServiceWithDecorators(
-        #         base_storage, config.storage.redis_url
-        #     )
-        return base_storage
+        # Return default implementation
+        return get_storage_service(config.storage.sqlite_db_path)
 
     async def _create_communicator_for_session(
         self, session: ClientSessionInfo

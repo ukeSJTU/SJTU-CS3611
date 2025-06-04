@@ -11,11 +11,13 @@ from typing import Union
 from pydantic import BaseModel, Field
 
 from .messages import (
+    AddUserToGroupRequestMessage,
+    AddUserToGroupResponseMessage,
     CreateGroupRequestMessage,
     CreateGroupResponseMessage,
     ErrorResponseMessage,
-    GetMyGroupsRequestMessage,
-    GetMyGroupsResponseMessage,
+    GetGroupsRequestMessage,
+    GetGroupsResponseMessage,
     GroupChatMessageRecalledAckMessage,
     GroupChatMessageRecallNotificationMessage,
     GroupInfoUpdatedNotificationMessage,
@@ -40,13 +42,17 @@ from .messages import (
     ReceivePrivateChatMessageRecallNotificationMessage,
     RegisterRequestMessage,
     RegisterResponseMessage,
+    RemoveUserFromGroupRequestMessage,
+    RemoveUserFromGroupResponseMessage,
     SendGroupChatMessageAckMessage,
     SendGroupChatMessageRequestMessage,
     SendPrivateChatMessageRequestMessage,
     UpdateGroupInfoRequestMessage,
     UpdateGroupInfoResponseMessage,
+    UserAddedToGroupNotificationMessage,
     UserJoinedGroupNotificationMessage,
     UserLeftGroupNotificationMessage,
+    UserRemovedFromGroupNotificationMessage,
     UserStatusUpdateNotificationMessage,
 )
 
@@ -88,14 +94,20 @@ AnyMessage = Union[
     LeaveGroupRequestMessage,
     LeaveGroupResponseMessage,
     UserLeftGroupNotificationMessage,
-    GetMyGroupsRequestMessage,
-    GetMyGroupsResponseMessage,
+    GetGroupsRequestMessage,
+    GetGroupsResponseMessage,
     SendGroupChatMessageRequestMessage,
     SendGroupChatMessageAckMessage,
     ReceiveGroupChatMessageNotificationMessage,
     RecallGroupChatMessageRequestMessage,
     GroupChatMessageRecalledAckMessage,
     GroupChatMessageRecallNotificationMessage,
+    AddUserToGroupRequestMessage,
+    AddUserToGroupResponseMessage,
+    UserAddedToGroupNotificationMessage,
+    RemoveUserFromGroupRequestMessage,
+    RemoveUserFromGroupResponseMessage,
+    UserRemovedFromGroupNotificationMessage,
 ]
 
 
