@@ -1,8 +1,16 @@
+docs/frontend/
+
 # Config files, but track example config files
 configs/*
 !configs/client.example.toml
 !configs/server.example.toml
+!configs/client.test.toml
+!configs/server.test.toml
 !configs/whisper.conf
+
+# Stress test output
+scripts/stress/output/*
+scripts/stress/visualization/*
 
 # Logs
 logs/*

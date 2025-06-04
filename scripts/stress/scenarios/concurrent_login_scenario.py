@@ -7,12 +7,12 @@ ability to handle many concurrent login attempts.
 
 import argparse
 import asyncio
-import time
 
 import aiosqlite
 
 from scripts.seed import seed_user_simple
-from scripts.stress.base_scenario import StressTestScenario
+from scripts.stress.scenarios.base_scenario import StressTestScenario
+from scripts.stress.utils import wait_for_auth_status
 from src.common.config import ClientConfig
 from src.common.logger import logger
 from src.server.database.db_init import initialize_database
@@ -38,8 +38,7 @@ class ConcurrentLoginScenario(StressTestScenario):
         """
         super().__init__("ConcurrentLogin", client_config, common_args)
         self.db_path = getattr(common_args, "test_db_path", "./stress_test.db")
-        self.hold_connection_sec = getattr(common_args, "hold_connection_sec", 10)
-        self.login_timeout_sec = getattr(common_args, "login_timeout_sec", 15)
+        self.timeout_sec = getattr(common_args, "timeout_sec", 15)
 
     async def _setup_scenario_specific_data(self) -> None:
         """
@@ -48,15 +47,43 @@ class ConcurrentLoginScenario(StressTestScenario):
         This method initializes a test database and creates user accounts
         for the concurrent login tests.
         """
-        logger.info(f"[{self.scenario_name}] Ensuring users for login exist...")
+        logger.info(f"[{self.scenario_name}] Creating users for login testing...")
 
-        # Initialize test database
-        await initialize_database(self.db_path)
+        try:
+            # Initialize test database
+            await initialize_database(self.db_path)
+            logger.info(
+                f"[{self.scenario_name}] Database initialized at {self.db_path}"
+            )
 
-        # Create test users
-        async with aiosqlite.connect(self.db_path) as db:
-            # Create the necessary number of test users
-            await seed_user_simple(db, self.common_args.num_clients)
+            # Create test users
+            async with aiosqlite.connect(self.db_path) as db:
+                # Create the necessary number of test users
+                users = await seed_user_simple(db, self.common_args.num_clients)
+                logger.info(
+                    f"[{self.scenario_name}] Created/verified {len(users)} test users"
+                )
+
+                # Verify all needed users are available
+                total_users = 0
+                cursor = await db.execute("SELECT COUNT(*) FROM users")
+                row = await cursor.fetchone()
+                if row:
+                    total_users = row[0]
+                await cursor.close()
+
+                logger.info(
+                    f"[{self.scenario_name}] Total users in database: {total_users}"
+                )
+
+                if total_users < self.common_args.num_clients:
+                    logger.warning(
+                        f"[{self.scenario_name}] Not all required users are available. "
+                        f"Needed: {self.common_args.num_clients}, Available: {total_users}"
+                    )
+        except Exception as e:
+            logger.error(f"[{self.scenario_name}] Error during setup: {e}")
+            raise
 
     async def _run_single_client_simulation(self, client_id: int) -> None:
         """
@@ -67,77 +94,90 @@ class ConcurrentLoginScenario(StressTestScenario):
         2. Connects to the server
         3. Attempts to login
         4. Waits for authentication confirmation
-        5. Optionally holds the connection
-        6. Disconnects
+        5. Disconnects
 
         Args:
             client_id: ID of the simulated client
         """
+        # Create a client-specific logger
+
+        client_log = self.get_client_logger(client_id)
+
         # Create a username/password based on client_id
         username = f"user_{client_id + 1:04d}"  # user_0001, user_0002, etc.
         password = f"password{client_id + 1}"  # password1, password2, etc.
 
+        client_log("INFO", f"Starting login simulation with username {username}")
+
         # Create client
         client_core = await self.create_client()
+
+        current_loop = asyncio.get_running_loop()
 
         # Record connection start
         await self.stats_collector.record_event_start("connection", client_id)
 
         # Try to connect
-        if not client_core.connect():
+        if not await current_loop.run_in_executor(None, client_core.connect):
+            client_log("ERROR", "Failed to connect to server")
             await self.stats_collector.record_event_end(
                 "connection", client_id, success=False, error="connect_failed"
             )
             return
 
         # Record successful connection
+        client_log("INFO", "Successfully connected to server")
         await self.stats_collector.record_event_end(
             "connection", client_id, success=True
         )
 
         # Record login start
         await self.stats_collector.record_event_start("login", client_id)
-
         # Attempt login
         login_request_sent = client_core.login(username, password)
 
         if not login_request_sent:
-            await self.stats_collector.record_event_end(
-                "login", client_id, success=False, error="login_request_failed"
-            )
+            client_log("ERROR", "Failed to send login request")
+            # await self.stats_collector.record_event_end(
+            #     "login", client_id, success=False, error="login_request_failed"
+            # )
             client_core.disconnect()
             return
 
-        # Wait for login to complete
-        login_success = False
-        wait_start_time = time.monotonic()
+        client_log("INFO", "Login request sent, waiting for authentication")
 
-        while time.monotonic() - wait_start_time < self.login_timeout_sec:
-            if client_core.app_state.is_authenticated():
-                login_success = True
-                break
-            await asyncio.sleep(0.1)
+        # Wait for login to complete with timeout
+        try:
+            await asyncio.wait_for(
+                wait_for_auth_status(client_core, client_id), timeout=self.timeout_sec
+            )
 
-        if login_success:
             await self.stats_collector.record_event_end(
                 "login", client_id, success=True
             )
+            client_log("INFO", "Successfully authenticated")
 
             # Track active authenticated users
             await self.stats_collector.record_custom_metric(
                 "active_authenticated_users", client_id
             )
 
-            # Hold connection if specified
-            if self.hold_connection_sec > 0:
-                await asyncio.sleep(self.hold_connection_sec)
-        else:
+        except asyncio.TimeoutError:
+            client_log(
+                "ERROR", f"Login authentication timed out after {self.timeout_sec}s"
+            )
             await self.stats_collector.record_event_end(
-                "login", client_id, success=False, error="login_timeout_or_failed"
+                "login", client_id, success=False, error="login_timeout"
+            )
+        except Exception as e:
+            client_log("ERROR", f"Exception during login: {str(e)}")
+            await self.stats_collector.record_event_end(
+                "login", client_id, success=False, error=f"login_error: {str(e)}"
             )
 
         # Disconnect
-        client_core.disconnect()
+        client_log("INFO", "Disconnecting from server")
+        await current_loop.run_in_executor(None, client_core.disconnect)
 
     async def _teardown_scenario_specific_data(self) -> None:
         """Clean up after the concurrent login test."""

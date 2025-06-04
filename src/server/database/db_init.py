@@ -170,6 +170,10 @@ async def initialize_database(db_path: str) -> None:
     async with aiosqlite.connect(db_path) as db:
         # Enable foreign key constraints
         await db.execute("PRAGMA foreign_keys = ON")
+        await db.executescript("PRAGMA journal_mode=WAL;")
+        await db.executescript(
+            "PRAGMA busy_timeout = 5000;"
+        )  # Set busy timeout to 5 seconds
 
         logger.info("Creating users table...")
         await _create_user_table(db)

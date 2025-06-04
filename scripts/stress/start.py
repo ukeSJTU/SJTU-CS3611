@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 Stress test runner for Whisper application.
 
@@ -10,21 +9,36 @@ import argparse
 import asyncio
 import json
 import os
-import time
+from pathlib import Path
 from typing import Dict, Type
 
 # Import stress test scenarios
-from scripts.stress.base_scenario import StressTestScenario
+from scripts.stress.scenarios.base_scenario import StressTestScenario
 from scripts.stress.scenarios.concurrent_login_scenario import ConcurrentLoginScenario
-from src.common.config import ClientConfig, load_client_config
-from src.common.env import DEFAULT_CLIENT_CONFIG_PATH
+from scripts.stress.scenarios.group_chat_scenario import GroupChatScenario
+from scripts.stress.scenarios.private_chat_scenario import PrivateChatScenario
+from scripts.stress.utils import (
+    get_report_filename,
+    is_server_running,
+    reset_test_database,
+    save_test_report,
+    start_server,
+    stop_server,
+)
+from src.common.config import load_client_config, load_server_config
 from src.common.logger import logger, setup_logging
 
 # Map of scenario names to scenario classes
 SCENARIO_MAP: Dict[str, Type[StressTestScenario]] = {
     "login": ConcurrentLoginScenario,
+    "private_chat": PrivateChatScenario,
+    "group_chat": GroupChatScenario,
     # Add more scenarios here as they are implemented
 }
+
+# Define test-specific config paths
+TEST_CLIENT_CONFIG_PATH = "configs/client.test.toml"
+TEST_SERVER_CONFIG_PATH = "configs/server.test.toml"
 
 
 def parse_arguments() -> argparse.Namespace:
@@ -43,10 +57,24 @@ def parse_arguments() -> argparse.Namespace:
 
     # Client configuration
     parser.add_argument(
-        "--config_file",
+        "--client_config_file",
         type=str,
-        default=DEFAULT_CLIENT_CONFIG_PATH,
+        default=TEST_CLIENT_CONFIG_PATH,
         help="Path to client configuration file",
+    )
+
+    # Server configuration options
+    parser.add_argument(
+        "--server_config_file",
+        type=str,
+        default=TEST_SERVER_CONFIG_PATH,
+        help="Path to server configuration file",
+    )
+    parser.add_argument(
+        "--server_script",
+        type=str,
+        default="src/server/main.py",
+        help="Path to server script to run",
     )
 
     # Test parameters
@@ -54,30 +82,31 @@ def parse_arguments() -> argparse.Namespace:
         "--num_clients", type=int, default=10, help="Number of concurrent clients"
     )
     parser.add_argument(
-        "--duration_sec",
-        type=int,
-        default=30,
-        help="Duration for clients to stay active or send messages (scenario-dependent)",
-    )
-    parser.add_argument(
-        "--ramp_up_period_sec",
-        type=int,
-        default=5,
-        help="Period over which to ramp up clients (seconds)",
-    )
-
-    # Login scenario parameters
-    parser.add_argument(
-        "--login_timeout_sec",
+        "--timeout_sec",
         type=int,
         default=15,
-        help="Timeout for each login attempt (for login scenario)",
+        help="Timeout for operations like login attempts or message sending",
+    )
+
+    # Private_chat scenario parameters
+    parser.add_argument(
+        "--messages_per_client",
+        type=int,
+        default=5,
+        help="Number of messages each client should send (for message scenarios)",
     )
     parser.add_argument(
-        "--hold_connection_sec",
+        "--message_interval_sec",
+        type=float,
+        default=1.0,
+        help="Interval between messages in seconds",
+    )
+    # Group_chat scenario parameters
+    parser.add_argument(
+        "--groups_per_test",
         type=int,
-        default=10,
-        help="How long successful clients should hold connection (for login scenario)",
+        default=2,
+        help="Number of groups to create for testing (group_chat scenario)",
     )
 
     # Test database path
@@ -96,47 +125,13 @@ def parse_arguments() -> argparse.Namespace:
         choices=["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"],
     )
     parser.add_argument(
-        "--report_file",
+        "--report_filepath",
         type=str,
-        default="stress_test_report.json",
-        help="File to save the JSON report",
-    )
-
-    # Server configuration
-    parser.add_argument(
-        "--server_host",
-        type=str,
-        help="Server hostname or IP address (overrides config)",
-    )
-    parser.add_argument(
-        "--server_port", type=int, help="Server port (overrides config)"
+        default=None,
+        help="Custom filename for the JSON report (will be saved in scripts/stress/output/)",
     )
 
     return parser.parse_args()
-
-
-def create_default_client_config() -> ClientConfig:
-    """
-    Create a default client configuration when the config file is not found.
-
-    Returns:
-        A basic ClientConfig object with default values
-    """
-    from src.common.config import LogConfig, TLSClientConfig
-
-    return ClientConfig(
-        server_host="localhost",
-        server_port=8443,
-        log=LogConfig(
-            level="INFO",
-            file_path="logs/stress_client.log",
-            format="{time} | {level} | {message}",
-            rotation="1 MB",
-            retention="7 days",
-        ),
-        tls=TLSClientConfig(enabled=False),
-        default_username="stress_tester",
-    )
 
 
 async def main() -> None:
@@ -146,33 +141,57 @@ async def main() -> None:
     # Ensure logs directory exists
     os.makedirs("logs", exist_ok=True)
 
-    # Setup logging
-    log_filename = (
-        f"logs/stress_runner_{args.scenario}_{time.strftime('%Y%m%d_%H%M%S')}.log"
-    )
+    # Generate the report filename first (without extension) to use in log filename
+    report_filepath = Path(get_report_filename(args))
+    report_base = report_filepath.stem  # Get filename without extension
+
+    # Setup logging with the same base filename
+    log_filename = f"logs/stress_runner_{report_base}.log"
     setup_logging(console_level=args.log_level, file_path=log_filename)
+
+    # Reset the test database before starting the test
+    await reset_test_database(args.test_db_path)
 
     # Load client configuration or create default if file not found
     try:
-        client_config = load_client_config(config_path=args.config_file)
+        client_config = load_client_config(config_path=args.client_config_file)
 
-        # Apply command line overrides for server host/port if specified
-        if args.server_host:
-            client_config.server_host = args.server_host
-        if args.server_port:
-            client_config.server_port = args.server_port
+        server_config = load_server_config(config_path=args.server_config_file)
+
+        logger.info(f"Client Config: {client_config}")
+        logger.info(f"Server Config: {server_config}")
 
     except FileNotFoundError:
-        logger.warning(
-            f"Client config file not found at {args.config_file}, using default configuration"
+        logger.error(
+            f"Client config file not found at {args.client_config_file}. Aborting test."
         )
-        client_config = create_default_client_config()
+        return
 
-        # Apply command line overrides for server host/port if specified
-        if args.server_host:
-            client_config.server_host = args.server_host
-        if args.server_port:
-            client_config.server_port = args.server_port
+    # Always start the server according to the server config
+    server_process = None
+    try:
+        # Start the server in the background
+        server_process = await start_server(
+            server_config=server_config,
+            server_script=args.server_script,
+            server_config_file=args.server_config_file,
+        )
+
+        if not server_process and not is_server_running(
+            client_config.server_host, client_config.server_port
+        ):
+            logger.error(
+                f"Could not start server and no server is running on {client_config.server_host}:{client_config.server_port}. Aborting."
+            )
+            return
+
+    except Exception as e:
+        logger.error(f"Failed to start server: {e}")
+        if not is_server_running(client_config.server_host, client_config.server_port):
+            logger.error(
+                f"No server running on {client_config.server_host}:{client_config.server_port}. Aborting test."
+            )
+            return
 
     # Get the scenario class
     scenario_class = SCENARIO_MAP.get(args.scenario)
@@ -193,26 +212,25 @@ async def main() -> None:
         f"Server target: {client_config.server_host}:{client_config.server_port}"
     )
 
-    # Execute the scenario
-    report = await scenario_instance.execute()
+    try:
+        # Execute the scenario
+        report = await scenario_instance.execute()
 
-    logger.info(f"Stress test finished for scenario: {args.scenario}")
+        logger.info(f"Stress test finished for scenario: {args.scenario}")
 
-    # Print report to console
-    print("\n" + "=" * 30 + " TEST REPORT " + "=" * 30)
-    print(
-        json.dumps(report, indent=4, default=str)
-    )  # default=str handles non-serializable objects
-    print("=" * 73)
+        # Print report to console
+        print("\n" + "=" * 30 + " TEST REPORT " + "=" * 30)
+        print(
+            json.dumps(report, indent=4, default=str)
+        )  # default=str handles non-serializable objects
+        print("=" * 73)
 
-    # Save report to file
-    if args.report_file:
-        try:
-            with open(args.report_file, "w") as f:
-                json.dump(report, f, indent=4, default=str)
-            logger.info(f"Report saved to {args.report_file}")
-        except Exception as e:
-            logger.error(f"Failed to save report to {args.report_file}: {e}")
+        # Save report to file
+        save_test_report(report, str(report_filepath))
+    finally:
+        # Stop server if we started it
+        if server_process:
+            await stop_server(server_process)
 
 
 if __name__ == "__main__":

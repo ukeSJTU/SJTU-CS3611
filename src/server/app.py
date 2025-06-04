@@ -74,6 +74,8 @@ class ChatServerApplication:
                 logger.warning(
                     f"Failed to set up Redis connection: {str(e)}. Falling back to direct database access."
                 )
+        else:
+            logger.info("Redis URL not set, using direct database access.")
 
         # Return default implementation
         return get_storage_service(config.storage.sqlite_db_path)
@@ -195,10 +197,14 @@ class ChatServerApplication:
         # Look up the handler for this message type
         handler = self._handler_map.get(received_envelope.type)
 
+        logger.info(f"Handler for {received_envelope.type.value}: {handler}")
+
         if handler:
             try:
                 # Create communicator for this session
                 communicator = await self._create_communicator_for_session(session)
+
+                logger.info(f"Communicator created for {session}: {communicator}")
 
                 # Create handler context with all dependencies
                 context = HandlerContext(
@@ -208,11 +214,18 @@ class ChatServerApplication:
                     communicator=communicator,
                 )
 
+                logger.info(f"Context created for {session}: {context}")
+
                 # Call the handler with the payload and context
                 # Note: The payload passed to handlers should be a validated Pydantic model
                 # This conversion will be implemented in a more robust way
                 payload = received_envelope.payload
+
+                logger.info(f"Payload: {payload}")
+
+                logger.info(f"Calling handler for {received_envelope.type.value}")
                 await handler(payload, context)
+                logger.info(f"Handler for {received_envelope.type.value} completed")
 
             except Exception as e:
                 logger.error(
@@ -356,34 +369,57 @@ class ChatServerApplication:
         """
         logger.info(f"Cleaning up connection for {session.peername}")
 
-        # Notify other users if this user was logged in
-        if session.user_id and session.username:
-            # Create a communicator to notify other users
-            _communicator = await self._create_communicator_for_session(session)
-
-            # Broadcast offline status to other users
-            # TODO: Implement this
-            # await communicator.broadcast_user_status_update(
-            #     updated_user_id=session.user_id,
-            #     updated_username=session.username,
-            #     is_online=False,
-            # )
-
-            logger.info(
-                f"User {session.username} ({session.user_id}) from {session.peername} is now considered offline."
-            )
-
-        # Remove session from session manager
+        # Remove session from session manager first to prevent new operations
         self._session_manager.remove_session(session.writer)
 
-        # Close the connection if not already closed
-        if not session.writer.is_closing():
-            session.writer.close()
-            await session.writer.drain()
+        # Notify other users if this user was logged in
+        if session.user_id and session.username:
             try:
-                await session.writer.wait_closed()
+                # Create a communicator to notify other users
+                _communicator = await self._create_communicator_for_session(session)
+
+                # Broadcast offline status to other users
+                # TODO: Implement this
+                # await communicator.broadcast_user_status_update(
+                #     updated_user_id=session.user_id,
+                #     updated_username=session.username,
+                #     is_online=False,
+                # )
+
+                logger.info(
+                    f"User {session.username} ({session.user_id}) from {session.peername} is now considered offline."
+                )
             except Exception as e:
-                logger.warning(f"Error waiting for connection to close: {e}")
+                logger.error(f"Failed to process user offline notification: {e}")
+
+        # Close the connection if not already closed
+        try:
+            if not session.writer.is_closing():
+                session.writer.close()
+
+            # Try to drain even if closing, as there might be pending data
+            try:
+                await asyncio.wait_for(session.writer.drain(), timeout=2.0)
+            except asyncio.TimeoutError:
+                logger.warning(f"Timeout while draining writer for {session.peername}")
+            except ConnectionError as e:
+                logger.debug(f"Connection already closed while draining: {e}")
+
+            # Wait for the writer to close with a timeout
+            try:
+                await asyncio.wait_for(session.writer.wait_closed(), timeout=2.0)
+            except asyncio.TimeoutError:
+                logger.warning(
+                    f"Timeout while waiting for connection to close for {session.peername}"
+                )
+            except ConnectionError as e:
+                logger.debug(f"Connection error while waiting for close: {e}")
+
+        except Exception as e:
+            logger.warning(f"Unexpected error during connection cleanup: {str(e)}")
+
+        # Clean up any additional resources related to this session
+        # self._clean_up_session_resources(session)
 
         logger.info(f"Connection with {session.peername} finally closed.")
 

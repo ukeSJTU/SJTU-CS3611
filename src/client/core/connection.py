@@ -150,6 +150,11 @@ class ConnectionManager:
             self._is_connected = False
             logger.debug("Connection state cleared on explicit disconnect call.")
 
+        # Stop heartbeat mechanism
+        logger.debug("Stopping heartbeat mechanism")
+        self._stop_heartbeat()
+        logger.debug("Heartbeat mechanism stopped")
+
         # Update state if not already handled by callback
         if self._is_connected:
             self._is_connected = False

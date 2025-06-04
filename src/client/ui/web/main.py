@@ -152,11 +152,11 @@ def main() -> None:
                             title="Register",
                             icon=":material/app_registration:",
                         ),
-                        st.Page(
-                            login_page,
-                            title="Login",
-                            icon=":material/login:",
-                        ),
+                        # st.Page(
+                        #     login_page,
+                        #     title="Login",
+                        #     icon=":material/login:",
+                        # ),
                     ],
                     "Dashboard": [
                         st.Page(
