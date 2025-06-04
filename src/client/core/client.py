@@ -11,7 +11,10 @@ from src.client.core.services.auth_services import (
     RetrieveUserStatusPostActionStrategy,
 )
 from src.client.core.services.base_services import PostActionStrategy
-from src.client.core.services.group_chat_services import GroupChatService
+from src.client.core.services.group_chat_services import (
+    GroupChatService,
+    RetrieveUserGroupPostActionStrategy,
+)
 from src.client.core.services.persence_services import PresenceService
 from src.client.core.services.private_chat_services import PrivateChatService
 from src.client.state import ApplicationState
@@ -77,6 +80,9 @@ class ClientCore:
             MessageType.LOGIN_RESPONSE: [
                 RetrieveUserStatusPostActionStrategy(),
                 FetchMyGroupsPostActionStrategy(),
+            ],
+            MessageType.CREATE_GROUP_RESPONSE: [
+                RetrieveUserGroupPostActionStrategy(),
             ],
         }
 
@@ -258,6 +264,23 @@ class ClientCore:
             recipient_id, message
         )
 
+    def recall_private_chat_message(
+        self, recipient_id: UserId, server_message_id: str
+    ) -> bool:
+        """
+        Recall (delete) a private chat message that was previously sent.
+
+        Args:
+            recipient_id: The ID of the message recipient
+            server_message_id: The server ID of the message to recall
+
+        Returns:
+            bool: True if recall request was sent successfully
+        """
+        return self.private_chat_service.recall_private_chat_message(
+            recipient_id, server_message_id
+        )
+
     # Group chat methods
 
     def create_group(self, name: str, description: Optional[str] = None) -> bool:
@@ -352,6 +375,19 @@ class ClientCore:
             bool: True if request was sent successfully
         """
         return self.group_chat_service.send_group_chat_message(group_id, message)
+
+    def recall_group_chat_message(self, group_id: GroupId, message_id: str) -> bool:
+        """
+        Recall (delete) a group chat message that was previously sent.
+
+        Args:
+            group_id: ID of the group where the message was sent
+            message_id: The server ID of the message to recall
+
+        Returns:
+            bool: True if recall request was sent successfully
+        """
+        return self.group_chat_service.recall_group_chat_message(group_id, message_id)
 
     def add_user_to_group(self, group_id: GroupId, user_id: UserId) -> bool:
         """

@@ -139,14 +139,44 @@ def private_chat_page() -> None:
             # Message list display area with fixed height for scrolling
             messages = app_state.get_messages_for_private_chat(chat_id)
 
-            # Create scrollable message container
-            message_container = st.container(height=400)
+            # Create scrollable message container with a key to force refresh when messages change
+            message_container = st.container(
+                height=400, key=f"message_container_{len(messages)}"
+            )
             with message_container:
                 message_list_component(
                     messages=messages,
                     current_user_id=current_user_id,
                     user_statuses=user_statuses,
                 )
+
+                # Auto-scroll to bottom for new messages
+                if messages:
+                    st.markdown(
+                        """
+                        <script>
+                            // Auto-scroll to bottom of message container
+                            function scrollToBottom() {
+                                const messageContainers = document.querySelectorAll('[data-testid="stVerticalBlock"]');
+                                const lastContainer = messageContainers[messageContainers.length - 1];
+                                if (lastContainer) {
+                                    lastContainer.scrollTop = lastContainer.scrollHeight;
+                                }
+                            }
+                            
+                            // Execute on load and after a short delay to ensure content is rendered
+                            window.onload = function() {
+                                scrollToBottom();
+                                setTimeout(scrollToBottom, 100);
+                            }
+                            
+                            // Also try to scroll when DOM changes
+                            const observer = new MutationObserver(scrollToBottom);
+                            observer.observe(document.body, { childList: true, subtree: true });
+                        </script>
+                        """,
+                        unsafe_allow_html=True,
+                    )
 
             # Message input and sending functionality
             def send_message(content: str) -> None:
@@ -184,20 +214,11 @@ def private_chat_page() -> None:
                     )
 
                     if success:
-                        # Message sending request was successfully initiated
-                        peer_user_status = user_statuses.get(
-                            conversation_metadata.peer_user_id
-                        )
-                        peer_username = (
-                            peer_user_status.username
-                            if peer_user_status
-                            else DEFAULT_USERNAME
-                        )
-                        st.success(f"Message sent to {peer_username}")
-                        # Note: The actual message will appear in the conversation when:
-                        # 1. It's added to app_state by the private chat service (optimistic UI)
-                        # 2. Server acknowledges the message (confirmation)
-                        # 3. UI updates through the notification system
+                        # The message will be added to the conversation by the private chat service
+                        # through the notification system, so we don't need to do anything here
+                        # The ClientCore's send_private_chat_message already adds a temporary message
+                        # to app_state via add_private_message with is_sent=True
+                        pass
                     else:
                         # Failed to send message (network error, validation error, etc.)
                         st.error("Failed to send message, please try again")

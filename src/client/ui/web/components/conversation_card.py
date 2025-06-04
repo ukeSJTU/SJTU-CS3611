@@ -166,11 +166,14 @@ def message_list_component(
         st.info("No messages yet")
         return
 
+    # Sort messages by timestamp (oldest first for display)
+    sorted_messages = sorted(messages, key=lambda m: m.created_at)
+
     # Create message container
     message_container = st.container()
 
     with message_container:
-        for message in messages:
+        for message in sorted_messages:
             is_sent = message.sender_user_id == current_user_id
 
             # Get sender information
@@ -237,16 +240,19 @@ def message_input_component(
         on_send_message: Callback function for sending messages
         placeholder: Input placeholder text
     """
-    with st.form("message_form", clear_on_submit=True):
+    with st.form("private_chat_message_form", clear_on_submit=True):
         col1, col2 = st.columns([4, 1])
 
         with col1:
             message_text = st.text_input(
-                "Message", placeholder=placeholder, label_visibility="collapsed"
+                "Message",
+                placeholder=placeholder,
+                label_visibility="collapsed",
             )
 
         with col2:
-            send_button = st.form_submit_button("Send", use_container_width=True)
+            submit_button = st.form_submit_button("Send", use_container_width=True)
 
-        if send_button and message_text.strip():
+        if submit_button and message_text and message_text.strip():
+            # Call the send message callback
             on_send_message(message_text.strip())

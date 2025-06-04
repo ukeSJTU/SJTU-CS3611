@@ -4,6 +4,8 @@
 
 TODO: 添加 MLS 加密方案的改进版
 
+> **注意**：本文档中所有时间戳字段在 API 中以 ISO8601 格式字符串表示（如"2025-05-30T09:00:00Z"），但在实际代码实现中使用 datetime 对象进行处理。
+
 ---
 
 ## 5.1. 群组管理 (Group Management)
@@ -443,14 +445,16 @@ TODO: 添加 MLS 加密方案的改进版
                     "group_name": "Advanced Tech Group",
                     "group_description": "Explore cutting-edge technology",
                     "last_message_snippet": "Hello everyone!",
-                    "unread_count": 2
+                    "unread_count": 2,
+                    "user_role": null
                 },
                 {
                     "group_id": "grp_uuid_456",
                     "group_name": "Product Discussion",
                     "group_description": "Discuss our products",
                     "last_message_snippet": "New feature discussion",
-                    "unread_count": 0
+                    "unread_count": 0,
+                    "user_role": null
                 }
             ]
         }
@@ -487,6 +491,7 @@ TODO: 添加 MLS 加密方案的改进版
     | `group_description` | string | 是 | 群组描述 |
     | `last_message_snippet` | string | 是 | 最后一条消息摘要 |
     | `unread_count` | int | 是 | 未读消息数（仅当查询特定用户时可用） |
+    | `user_role` | enum | 是 | 用户在群组中的角色，如果为 null 则表示用户不是群组成员 |
 
 ### 5.1.6. 添加用户到群组 (Add User to Group)
 
@@ -943,3 +948,17 @@ TODO: 添加 MLS 加密方案的改进版
     | `recall_timestamp` | string | 否 | 服务器处理撤回操作的时间戳 (ISO8601) | `"2025-05-30T10:05:00Z"` |
 
 **客户端处理撤回通知的建议**: 客户端在收到 `GROUP_CHAT_MESSAGE_RECALL_NOTIFICATION` 后，应在其本地消息列表中找到对应的 `recalled_server_message_id` 的消息，并将其标记为"已撤回"或替换为提示信息 (例如 "[发送者] 撤回了一条消息")，而不是直接删除，以保持对话上下文的连贯性。
+
+---
+
+## 数据结构定义
+
+### GroupUserRole
+
+用户在群组中的角色枚举，定义了用户在群组中的权限级别。
+
+| 枚举值   | 描述                                   |
+| -------- | -------------------------------------- |
+| `OWNER`  | 群主，拥有所有权限，包括解散群组       |
+| `ADMIN`  | 管理员，拥有管理成员和修改群信息的权限 |
+| `MEMBER` | 普通成员，只有基本的发言和查看权限     |

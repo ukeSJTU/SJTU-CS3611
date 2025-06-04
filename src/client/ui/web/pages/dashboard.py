@@ -1,4 +1,4 @@
-"""Dashboard page for Streamlit UI (kept for reference but not used)."""
+"""Dashboard page for Streamlit UI."""
 
 import time
 from datetime import datetime
@@ -14,6 +14,65 @@ from src.client.ui.web.services.state_manager import (
 
 if TYPE_CHECKING:
     from src.client.core.client import ClientCore
+
+
+def dashboard_page() -> None:
+    """
+    Dashboard page displaying system statistics and user information.
+    """
+    st.title("Dashboard")
+
+    # Project information (shown to all users)
+    st.subheader("Project Information")
+    st.write("本项目的源代码托管在 GitHub 上，欢迎大家访问并且给个 star：")
+    st.write("https://github.com/ukeSJTU/whisper")
+
+    st.write(
+        "汇报用的海报因为大小原因仅仅展示了一部分本项目的描述文档，完整文档托管在 GitHub 上，欢迎大家访问："
+    )
+    st.write("https://ukesjtu.github.io/whisper-docs/")
+
+    # About Streamlit
+    st.subheader("About")
+    st.write(
+        "本网页仅仅作为一个展示demo页面，功能并不完善，希望大家见谅。如遇 bug 请提 issue."
+    )
+
+    st.divider()
+
+    # Setup client core for authenticated users
+    client_core = None
+    if st.session_state.authenticated:
+        client_core = setup_client_core()
+        check_user_status_updates()
+
+    # Show different content based on authentication status
+    if st.session_state.authenticated and client_core is not None:
+        # User information section
+        st.header("User Information")
+        st.write(f"Welcome, {st.session_state.username}!")
+        st.write(f"User ID: {st.session_state.user_id}")
+
+        # Connection status
+        connection_status = "Connected" if client_core.is_connected else "Disconnected"
+        st.metric("Connection Status", connection_status)
+
+        # User status tab
+        st.header("User Status")
+        display_user_status_tab(client_core)
+
+        # Server information
+        st.header("Server Information")
+        col1, col2 = st.columns(2)
+        with col1:
+            redis_status = "Connected"  # TODO: this is dummy text
+            st.metric("Redis", redis_status)
+
+        with col2:
+            tls_status = (
+                "Enabled" if st.session_state.config.tls.enabled else "Disabled"
+            )
+            st.metric("TLS", tls_status)
 
 
 def user_dashboard() -> None:

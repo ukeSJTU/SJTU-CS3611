@@ -1,6 +1,6 @@
 import uuid
 from datetime import UTC, datetime
-from typing import Optional, cast
+from typing import TYPE_CHECKING, Optional, cast
 
 from src.client.core.connection import ConnectionManager
 from src.client.state import ApplicationState
@@ -13,6 +13,7 @@ from src.utils.protocol.messages import (
     GetGroupsRequestMessage,
     JoinGroupRequestMessage,
     LeaveGroupRequestMessage,
+    RecallGroupChatMessageRequestMessage,
     RemoveUserFromGroupRequestMessage,
     SendGroupChatMessageRequestMessage,
     UpdateGroupInfoRequestMessage,
@@ -23,13 +24,17 @@ from src.utils.protocol.payloads import (
     GetGroupsRequestPayload,
     JoinGroupRequestPayload,
     LeaveGroupRequestPayload,
+    RecallGroupChatMessageRequestPayload,
     RemoveUserFromGroupRequestPayload,
     SendGroupChatMessageRequestPayload,
     UpdateGroupInfoRequestPayload,
 )
 from src.utils.protocol.unions import AnyMessage
 
-from .base_services import BaseService
+from .base_services import BaseService, PostActionStrategy
+
+if TYPE_CHECKING:
+    from src.client.core.client import ClientCore
 
 
 class GroupChatService(BaseService):
@@ -504,3 +509,73 @@ class GroupChatService(BaseService):
         except Exception as e:
             logger.error(f"GroupChatService: Error removing user from group: {e}")
             return False
+
+    def recall_group_chat_message(self, group_id: GroupId, message_id: str) -> bool:
+        """
+        Recall a message from a group chat.
+
+        Args:
+            group_id: ID of the group to recall the message from
+            message_id: ID of the message to recall
+
+        Returns:
+            bool: True if request was sent successfully
+        """
+        if not self.is_connected:
+            logger.error(
+                "GroupChatService: Cannot recall group message - not connected to server"
+            )
+            return False
+
+        if not self._app_state.is_authenticated():
+            logger.error(
+                "GroupChatService: Cannot recall group message - user not authenticated"
+            )
+            return False
+
+        try:
+            client_recall_request_id = str(uuid.uuid4())
+
+            payload = RecallGroupChatMessageRequestPayload(
+                group_id=str(group_id),
+                server_message_id_to_recall=message_id,
+                client_recall_request_id=client_recall_request_id,
+            )
+
+            envelope = RecallGroupChatMessageRequestMessage(
+                type=MessageType.RECALL_GROUP_CHAT_MESSAGE_REQUEST,
+                payload=payload,
+            )
+
+            success = self._connection_manager.send_message(envelope)
+            if success:
+                logger.info(
+                    f"GroupChatService: Sent recall request for message {message_id} in group {group_id}"
+                )
+            else:
+                logger.error(
+                    f"GroupChatService: Failed to send recall request for message {message_id} in group {group_id}"
+                )
+
+            return success
+
+        except Exception as e:
+            logger.error(f"GroupChatService: Error recalling group message: {e}")
+            return False
+
+
+class RetrieveUserGroupPostActionStrategy(PostActionStrategy):
+    """Strategy to retrieve user group after successful login."""
+
+    def should_execute(self, message: AnyMessage, app_state: ApplicationState) -> bool:
+        """
+        Determine if this post-action should execute.
+        """
+        return message.type == MessageType.CREATE_GROUP_RESPONSE
+
+    def execute(self, client_core: "ClientCore", message: AnyMessage) -> None:
+        """
+        Execute the post-action.
+        """
+        logger.info("Retrieving user groups after user has created a group")
+        client_core.group_chat_service.get_my_groups()

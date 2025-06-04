@@ -85,7 +85,9 @@ async def _create_private_chat_messages_table(db: aiosqlite.Connection) -> None:
             ratchet_header_sender_ratchet_public_key TEXT,
             ratchet_header_message_number_in_chain INTEGER,
             ratchet_header_previous_message_number_in_chain INTEGER,
+            status TEXT NOT NULL DEFAULT 'ACTIVE',
             created_at TIMESTAMP NOT NULL,
+            recalled_at TIMESTAMP,
             FOREIGN KEY (sender_user_id) REFERENCES users (user_id),
             FOREIGN KEY (recipient_user_id) REFERENCES users (user_id)
         )
