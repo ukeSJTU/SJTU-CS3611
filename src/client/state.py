@@ -14,6 +14,7 @@ from src.common.models import (
     GroupMember,
     GroupUserRole,
     PrivateChatMessage,
+    PrivateChatMessageStatus,
     UserId,
     UserStatusInfo,
 )
@@ -701,6 +702,83 @@ class ApplicationState:
                 )
 
                 logger.debug(f"Marked private chat {chat_id} as read")
+
+    def mark_private_message_recalled(
+        self, server_message_id: str
+    ) -> Optional[PrivateChatMessage]:
+        """
+        Mark a private chat message as recalled (deleted).
+
+        Args:
+            server_message_id: The server ID of the message to mark as recalled.
+
+        Returns:
+            The recalled message if found and marked as recalled, None otherwise.
+        """
+        with self._lock:
+            # Find the message in the server messages map
+            message_obj = self._messages_by_server_message_id.get(server_message_id)
+            if not message_obj or not isinstance(message_obj, PrivateChatMessage):
+                logger.warning(
+                    f"Could not find private message with server_id={server_message_id} to mark as recalled."
+                )
+                return None
+
+            message = message_obj  # Now TypedDict knows this is a PrivateChatMessage
+
+            # Mark the message as recalled
+            message.status = PrivateChatMessageStatus.RECALLED
+            message.recalled_at = datetime.now(UTC)
+
+            # Find the chat containing this message
+            chat_id = self._get_private_chat_id(
+                message.sender_user_id, message.recipient_user_id
+            )
+
+            chat_data = self._private_chats.get(chat_id)
+            if not chat_data:
+                logger.warning(
+                    f"Cannot find chat {chat_id} for recalled message {server_message_id}"
+                )
+                return message
+
+            # Notify listeners
+            self._notify_listeners(
+                NotificationType.PRIVATE_MESSAGE_DELETED,
+                {"message": message, "chat_id": chat_id},
+            )
+
+            # If this was the last message, we need to update the metadata
+            if (
+                chat_data.metadata.last_message
+                and chat_data.metadata.last_message.message_id == server_message_id
+            ):
+                # Find the new last message (most recent non-recalled message)
+                non_recalled_messages = [
+                    m
+                    for m in chat_data.messages
+                    if m.status == PrivateChatMessageStatus.ACTIVE
+                ]
+                if non_recalled_messages:
+                    # Sort by timestamp, most recent first
+                    non_recalled_messages.sort(key=lambda m: m.created_at, reverse=True)
+                    chat_data.metadata.last_message = non_recalled_messages[0]
+                    chat_data.metadata.last_message_timestamp = non_recalled_messages[
+                        0
+                    ].created_at
+                else:
+                    # No non-recalled messages left
+                    chat_data.metadata.last_message = None
+                    chat_data.metadata.last_message_timestamp = None
+
+                # Notify about the conversation update
+                self._notify_listeners(
+                    NotificationType.PRIVATE_CONVERSATION_UPDATED,
+                    {"chat_id": chat_id, "metadata": chat_data.metadata},
+                )
+
+            logger.debug(f"Marked private message {server_message_id} as recalled")
+            return message
 
     # Group chat methods
 

@@ -258,6 +258,23 @@ class ClientCore:
             recipient_id, message
         )
 
+    def recall_private_chat_message(
+        self, recipient_id: UserId, server_message_id: str
+    ) -> bool:
+        """
+        Recall (delete) a private chat message that was previously sent.
+
+        Args:
+            recipient_id: The ID of the message recipient
+            server_message_id: The server ID of the message to recall
+
+        Returns:
+            bool: True if recall request was sent successfully
+        """
+        return self.private_chat_service.recall_private_chat_message(
+            recipient_id, server_message_id
+        )
+
     # Group chat methods
 
     def create_group(self, name: str, description: Optional[str] = None) -> bool:
