@@ -11,7 +11,10 @@ from src.client.core.services.auth_services import (
     RetrieveUserStatusPostActionStrategy,
 )
 from src.client.core.services.base_services import PostActionStrategy
-from src.client.core.services.group_chat_services import GroupChatService
+from src.client.core.services.group_chat_services import (
+    GroupChatService,
+    RetrieveUserGroupPostActionStrategy,
+)
 from src.client.core.services.persence_services import PresenceService
 from src.client.core.services.private_chat_services import PrivateChatService
 from src.client.state import ApplicationState
@@ -77,6 +80,9 @@ class ClientCore:
             MessageType.LOGIN_RESPONSE: [
                 RetrieveUserStatusPostActionStrategy(),
                 FetchMyGroupsPostActionStrategy(),
+            ],
+            MessageType.CREATE_GROUP_RESPONSE: [
+                RetrieveUserGroupPostActionStrategy(),
             ],
         }
 

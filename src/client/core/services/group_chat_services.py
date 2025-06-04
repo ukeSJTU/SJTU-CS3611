@@ -1,6 +1,6 @@
 import uuid
 from datetime import UTC, datetime
-from typing import Optional, cast
+from typing import TYPE_CHECKING, Optional, cast
 
 from src.client.core.connection import ConnectionManager
 from src.client.state import ApplicationState
@@ -31,7 +31,10 @@ from src.utils.protocol.payloads import (
 )
 from src.utils.protocol.unions import AnyMessage
 
-from .base_services import BaseService
+from .base_services import BaseService, PostActionStrategy
+
+if TYPE_CHECKING:
+    from src.client.core.client import ClientCore
 
 
 class GroupChatService(BaseService):
@@ -559,3 +562,20 @@ class GroupChatService(BaseService):
         except Exception as e:
             logger.error(f"GroupChatService: Error recalling group message: {e}")
             return False
+
+
+class RetrieveUserGroupPostActionStrategy(PostActionStrategy):
+    """Strategy to retrieve user group after successful login."""
+
+    def should_execute(self, message: AnyMessage, app_state: ApplicationState) -> bool:
+        """
+        Determine if this post-action should execute.
+        """
+        return message.type == MessageType.CREATE_GROUP_RESPONSE
+
+    def execute(self, client_core: "ClientCore", message: AnyMessage) -> None:
+        """
+        Execute the post-action.
+        """
+        logger.info("Retrieving user groups after user has created a group")
+        client_core.group_chat_service.get_my_groups()
