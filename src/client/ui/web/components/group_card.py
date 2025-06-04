@@ -65,31 +65,19 @@ def group_list_component(
         if last_message_preview and len(last_message_preview) > 30:
             last_message_preview = last_message_preview[:27] + "..."
 
-        # Style for the group card
-        is_selected = selected_group_id == group_id
-        bg_color = "#f0f7ff" if is_selected else "#ffffff"
-        border_color = "#007bff" if is_selected else "#e0e0e0"
+        # Style for the group card # TODO add or later will be removed
+        # is_selected = selected_group_id == group_id
+        # bg_color = "#f0f7ff" if is_selected else "#ffffff"
+        # border_color = "#007bff" if is_selected else "#e0e0e0"
 
         # Create a container for the group card
         with st.container(border=True):
             st.markdown(
                 f"""
-                <div style="
-                    background-color: {bg_color}; 
-                    border: 1px solid {border_color}; 
-                    border-radius: 5px; 
-                    padding: 10px; 
-                    margin-bottom: 5px;
-                    cursor: pointer;
-                ">
-                    <div style="display: flex; justify-content: space-between;">
-                        <div><strong>{group_name}{role_badge}</strong></div>
-                        {"<span style='color: #ff4b4b; font-weight: bold;'>" + str(unread_count) + "</span>" if unread_count > 0 else ""}
-                    </div>
-                    <div style="color: #666; font-size: 0.9em; margin-top: 5px;">{last_message_preview}</div>
-                </div>
+                **{group_name}**{role_badge if role_badge else ""}
+
+                Unread: {unread_count}
                 """,
-                unsafe_allow_html=True,
             )
 
             # Invisible button to make the whole card clickable
