@@ -385,14 +385,20 @@ class GroupChatHandler:
             all_groups = []  # refer to the available groups that user can see and join
 
             for group_info in payload.groups:
-                if group_info.user_role is None:
-                    # User is not a member of the group
+                # First check if the user is already a member of the group
+                group_id = GroupId(group_info.group_id)
+                is_already_member = self.app_state.is_user_member_of_group(
+                    group_id, self._get_current_user_id()
+                )
+
+                if group_info.user_role is None and not is_already_member:
+                    # If the user is not a member of the group, add it to the all_groups list
                     logger.debug(
                         f"User {self._get_current_user_id()} is not a member of group: {group_info.group_id}. Add to all_groups"
                     )
                     all_groups.append(group_info)
-
                 else:
+                    # If user is a member of the group, process the group info
                     logger.debug(
                         f"User {self._get_current_user_id()} is a member of group: {group_info.group_id}. Process group info"
                     )

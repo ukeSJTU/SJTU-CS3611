@@ -570,15 +570,14 @@ async def handle_get_groups_request(
 
             # Get the user's role in the group if this is for the current user
             user_role = None  # if user_role is None, it means the user is not a member of the group
-            if not payload.get_all and (
-                not payload.user_id or payload.user_id == str(current_user_id)
-            ):
-                # Get the group members to find the user's role
-                group_members = await context.storage.get_group_members(group_id)
-                for member in group_members:
-                    if str(member.user_id) == str(current_user_id):
-                        user_role = member.role
-                        break
+
+            # Always check the current user's role, even for get_all=true requests
+            # This ensures we correctly identify groups the user is already a member of
+            group_members = await context.storage.get_group_members(group_id)
+            for member in group_members:
+                if str(member.user_id) == str(current_user_id):
+                    user_role = member.role
+                    break
 
             group_info = GroupInfo(
                 group_id=group_dict["group_id"],
