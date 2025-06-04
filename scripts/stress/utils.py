@@ -1,26 +1,16 @@
 import argparse
 import asyncio
-import json
 import os
 import socket
 import subprocess
 import time
 from pathlib import Path
-from typing import Dict, Optional, Type
+from typing import Optional
 
-from scripts.stress.scenarios.base_scenario import StressTestScenario
-from scripts.stress.scenarios.concurrent_login_scenario import ConcurrentLoginScenario
-from scripts.stress.scenarios.group_chat_scenario import GroupChatScenario
-from scripts.stress.scenarios.private_chat_scenario import PrivateChatScenario
 from src.common.config import (
-    ClientConfig,
-    LogConfig,
     ServerConfig,
-    TLSClientConfig,
-    load_client_config,
-    load_server_config,
 )
-from src.common.logger import logger, setup_logging
+from src.common.logger import logger
 
 # def create_default_client_config() -> ClientConfig:
 #     """
@@ -245,8 +235,8 @@ def get_report_filename(args: argparse.Namespace) -> str:
     output_dir.mkdir(parents=True, exist_ok=True)
 
     # If user specified a report filename, use it
-    if args.report_file:
-        return str(output_dir / args.report_file)
+    if args.report_filepath:
+        return str(output_dir / args.report_filepath)
 
     # Otherwise generate a descriptive name
     timestamp = time.strftime("%Y%m%d_%H%M%S")
