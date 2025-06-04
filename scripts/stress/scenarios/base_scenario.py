@@ -46,22 +46,6 @@ class StressTestScenario(ABC):
         self.stats_collector = StatsCollector()
         self.active_clients: List[ClientCore] = []
 
-    def update_client_config(self, new_config: ClientConfig) -> None:
-        """
-        Update the client configuration.
-
-        This method allows updating the client configuration during runtime,
-        which is useful for parameter sweeps where server configuration might change.
-
-        Args:
-            new_config: New client configuration to use
-        """
-        logger.debug(
-            f"[{self.scenario_name}] Updating client config: "
-            f"{new_config.server_host}:{new_config.server_port}"
-        )
-        self.client_config = new_config
-
     async def setup(self) -> None:
         """
         Set up the test environment.
