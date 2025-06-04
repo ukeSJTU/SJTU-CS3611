@@ -2,6 +2,8 @@
 configs/*
 !configs/client.example.toml
 !configs/server.example.toml
+!configs/client.test.toml
+!configs/server.test.toml
 !configs/whisper.conf
 
 # Stress test output

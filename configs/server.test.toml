@@ -1,0 +1,22 @@
+server_host = "127.0.0.1"
+server_port = 54321
+
+[log]
+level = "DEBUG"
+format = "<green>{time:YYYY-MM-DD HH:mm:ss.SSS}</green> | <level>{level: <8}</level> | <cyan>{name}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> - <level>{message}</level>"
+rotation = "10 MB"
+retention = "7 days"
+file_path = "logs/server_{time:YYYY-MM-DD}.log"
+
+[heartbeat]
+timeout_seconds = 60.0
+check_interval_seconds = 10.0
+
+[storage]
+sqlite_db_path = "stress_test.db"
+redis_url = "redis://localhost:6379/0"
+
+[tls]
+enabled = false  # Disabled for stress testing
+cert_file = "certs/server.crt"
+key_file = "certs/server.key"
