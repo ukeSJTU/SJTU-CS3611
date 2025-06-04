@@ -67,6 +67,7 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument(
         "--manage_server",
         action="store_true",
+        default=True,
         help="Start and manage server automatically for testing",
     )
     parser.add_argument(
@@ -152,8 +153,8 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument(
         "--report_file",
         type=str,
-        default="stress_test_report.json",
-        help="File to save the JSON report",
+        default=None,
+        help="Custom filename for the JSON report (will be saved in scripts/stress/output/)",
     )
 
     # Server configuration
@@ -333,6 +334,44 @@ async def stop_server(server_process: subprocess.Popen) -> None:
             logger.error(f"Error stopping server: {e}")
 
 
+def get_report_filename(args: argparse.Namespace) -> str:
+    """
+    Generate a descriptive report filename based on test parameters.
+
+    Args:
+        args: Command line arguments
+
+    Returns:
+        A descriptive filename for the report
+    """
+    # Create output directory if it doesn't exist
+    output_dir = Path("scripts/stress/output")
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    # If user specified a report filename, use it
+    if args.report_file:
+        return str(output_dir / args.report_file)
+
+    # Otherwise generate a descriptive name
+    timestamp = time.strftime("%Y%m%d_%H%M%S")
+
+    # Basic info: scenario, timestamp, number of clients
+    filename = f"{args.scenario}_c{args.num_clients}_{timestamp}"
+
+    # Add scenario-specific parameters
+    if args.scenario == "login":
+        filename += f"_timeout{args.login_timeout_sec}s_hold{args.hold_connection_sec}s"
+    elif args.scenario in ["private_chat", "group_chat"]:
+        filename += f"_msgs{args.messages_per_client}_int{args.message_interval_sec}s"
+        if args.scenario == "group_chat":
+            filename += f"_groups{args.groups_per_test}"
+
+    # Add duration and ramp-up information
+    filename += f"_dur{args.duration_sec}s_ramp{args.ramp_up_period_sec}s"
+
+    return str(output_dir / f"{filename}.json")
+
+
 async def main() -> None:
     """Main entry point for the stress test runner."""
     args = parse_arguments()
@@ -340,10 +379,12 @@ async def main() -> None:
     # Ensure logs directory exists
     os.makedirs("logs", exist_ok=True)
 
-    # Setup logging
-    log_filename = (
-        f"logs/stress_runner_{args.scenario}_{time.strftime('%Y%m%d_%H%M%S')}.log"
-    )
+    # Generate the report filename first (without extension) to use in log filename
+    report_path = Path(get_report_filename(args))
+    report_base = report_path.stem  # Get filename without extension
+
+    # Setup logging with the same base filename
+    log_filename = f"logs/stress_runner_{report_base}.log"
     setup_logging(console_level=args.log_level, file_path=log_filename)
 
     # Load client configuration or create default if file not found
@@ -432,14 +473,16 @@ async def main() -> None:
         )  # default=str handles non-serializable objects
         print("=" * 73)
 
+        # Get descriptive report filename
+        report_file = get_report_filename(args)
+
         # Save report to file
-        if args.report_file:
-            try:
-                with open(args.report_file, "w") as f:
-                    json.dump(report, f, indent=4, default=str)
-                logger.info(f"Report saved to {args.report_file}")
-            except Exception as e:
-                logger.error(f"Failed to save report to {args.report_file}: {e}")
+        try:
+            with open(report_file, "w") as f:
+                json.dump(report, f, indent=4, default=str)
+            logger.info(f"Report saved to {report_file}")
+        except Exception as e:
+            logger.error(f"Failed to save report to {report_file}: {e}")
     finally:
         # Stop server if we started it
         if server_process:
