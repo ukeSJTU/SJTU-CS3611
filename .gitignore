@@ -1,3 +1,5 @@
+docs/frontend/
+
 # Config files, but track example config files
 configs/*
 !configs/client.example.toml
@@ -8,6 +10,7 @@ configs/*
 
 # Stress test output
 scripts/stress/output/*
+scripts/stress/visualization/*
 
 # Logs
 logs/*
