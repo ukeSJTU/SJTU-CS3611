@@ -7,12 +7,12 @@ import streamlit as st
 from streamlit_autorefresh import st_autorefresh
 
 from src.client.args import get_config_overrides, parse_streamlit_arguments
+from src.client.ui.web.pages.dashboard import dashboard_page
 from src.client.ui.web.pages.group_chat import group_chat_page
 from src.client.ui.web.pages.login import login_page
 from src.client.ui.web.pages.logout import logout_page
 from src.client.ui.web.pages.private_chat import private_chat_page
 from src.client.ui.web.pages.registration import registration_page
-from src.client.ui.web.pages.settings import settings_page
 from src.client.ui.web.services.state_manager import (
     check_authentication_state,
     setup_client_core,
@@ -158,9 +158,11 @@ def main() -> None:
                             icon=":material/login:",
                         ),
                     ],
-                    "Settings": [
+                    "Dashboard": [
                         st.Page(
-                            settings_page, title="Settings", icon=":material/settings:"
+                            dashboard_page,
+                            title="Dashboard",
+                            icon=":material/dashboard:",
                         )
                     ],
                 }
@@ -180,9 +182,11 @@ def main() -> None:
                             icon=":material/login:",
                         ),
                     ],
-                    "Settings": [
+                    "Dashboard": [
                         st.Page(
-                            settings_page, title="Settings", icon=":material/settings:"
+                            dashboard_page,
+                            title="Dashboard",
+                            icon=":material/dashboard:",
                         )
                     ],
                 }
@@ -201,8 +205,10 @@ def main() -> None:
                 "Account": [
                     st.Page(logout_page, title="Logout", icon=":material/logout:"),
                 ],
-                "Settings": [
-                    st.Page(settings_page, title="Settings", icon=":material/settings:")
+                "Dashboard": [
+                    st.Page(
+                        dashboard_page, title="Dashboard", icon=":material/dashboard:"
+                    )
                 ],
             }
         )
