@@ -10,6 +10,7 @@ from src.common.logger import logger
 from src.common.models import (
     Group,
     GroupChatMessage,
+    GroupChatMessageStatus,
     GroupId,
     GroupMember,
     GroupUserRole,
@@ -46,6 +47,7 @@ class NotificationType(Enum):
     GROUP_MESSAGE_RECEIVED = auto()
     GROUP_MESSAGE_SENT = auto()
     GROUP_MESSAGE_SENT_ACK = auto()
+    GROUP_MESSAGE_RECALLED = auto()
     GROUP_MEMBER_ADDED = auto()
     GROUP_MEMBER_REMOVED = auto()
     ALL_GROUPS_UPDATED = auto()
@@ -1075,6 +1077,83 @@ class ApplicationState:
                 )
 
                 logger.debug(f"Marked group chat {group_id} as read")
+
+    def mark_group_message_recalled(
+        self, group_id: GroupId, server_message_id: str
+    ) -> Optional[GroupChatMessage]:
+        """
+        Mark a group chat message as recalled (deleted).
+
+        Args:
+            group_id: The group ID where the message was sent
+            server_message_id: The server ID of the message to mark as recalled
+
+        Returns:
+            The recalled message if found and marked as recalled, None otherwise
+        """
+        with self._lock:
+            # Find the message in the server messages map
+            message_obj = self._messages_by_server_message_id.get(server_message_id)
+            if not message_obj or not isinstance(message_obj, GroupChatMessage):
+                logger.warning(
+                    f"Could not find group message with server_id={server_message_id} to mark as recalled."
+                )
+                return None
+
+            message = message_obj  # Now TypedDict knows this is a GroupChatMessage
+
+            # Mark the message as recalled
+            message.status = GroupChatMessageStatus.RECALLED
+            message.recalled_at = datetime.now(UTC)
+
+            # Find the group containing this message
+            group_chat_data = self._group_chats.get(group_id)
+            if not group_chat_data:
+                logger.warning(
+                    f"Cannot find group {group_id} for recalled message {server_message_id}"
+                )
+                return message
+
+            # Notify listeners
+            self._notify_listeners(
+                NotificationType.GROUP_MESSAGE_RECALLED,
+                {"message": message, "group_id": group_id},
+            )
+
+            # Update client metadata
+            if (
+                group_chat_data.client_metadata.last_message_preview
+                and group_chat_data.messages
+            ):
+                # Find the new last active message
+                active_messages = [
+                    m
+                    for m in group_chat_data.messages
+                    if m.status == GroupChatMessageStatus.ACTIVE
+                ]
+                if active_messages:
+                    # Sort by timestamp, most recent first
+                    active_messages.sort(key=lambda m: m.created_at, reverse=True)
+                    latest_message = active_messages[0]
+                    group_chat_data.client_metadata.last_message_preview = (
+                        latest_message.content
+                    )
+                    group_chat_data.client_metadata.last_message_timestamp = (
+                        latest_message.created_at
+                    )
+
+                # Notify about the group chat update
+                self._notify_listeners(
+                    NotificationType.GROUP_CHAT_UPDATED,
+                    {
+                        "group_id": group_id,
+                        "group_info": group_chat_data.group_info,
+                        "client_metadata": group_chat_data.client_metadata,
+                    },
+                )
+
+            logger.debug(f"Marked group message {server_message_id} as recalled")
+            return message
 
     # Global message lookup methods
 

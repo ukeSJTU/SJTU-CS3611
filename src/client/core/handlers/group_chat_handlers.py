@@ -514,14 +514,19 @@ class GroupChatHandler:
             f"{payload.recalled_server_message_id} in group {payload.group_id}"
         )
 
-        # TODO: Implement message recall functionality in application state
-        # This would involve marking the message as recalled in the state
-        # For now, just log the notification
-
-        logger.debug(
-            f"Message {payload.recalled_server_message_id} recalled by "
-            f"user {payload.recalled_by_user_id} at {payload.recall_timestamp}"
+        # Mark the message as recalled in the application state
+        recalled_message = self.app_state.mark_group_message_recalled(
+            GroupId(payload.group_id), payload.recalled_server_message_id
         )
+
+        if recalled_message:
+            logger.info(
+                f"Successfully marked message {payload.recalled_server_message_id} as recalled in group {payload.group_id}"
+            )
+        else:
+            logger.warning(
+                f"Failed to mark message {payload.recalled_server_message_id} as recalled in group {payload.group_id}: message not found"
+            )
 
     def _get_current_user_id(self) -> UserId:
         """

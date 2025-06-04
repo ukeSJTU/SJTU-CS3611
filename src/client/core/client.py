@@ -370,6 +370,19 @@ class ClientCore:
         """
         return self.group_chat_service.send_group_chat_message(group_id, message)
 
+    def recall_group_chat_message(self, group_id: GroupId, message_id: str) -> bool:
+        """
+        Recall (delete) a group chat message that was previously sent.
+
+        Args:
+            group_id: ID of the group where the message was sent
+            message_id: The server ID of the message to recall
+
+        Returns:
+            bool: True if recall request was sent successfully
+        """
+        return self.group_chat_service.recall_group_chat_message(group_id, message_id)
+
     def add_user_to_group(self, group_id: GroupId, user_id: UserId) -> bool:
         """
         Add a user to a group (if current user has permission).
