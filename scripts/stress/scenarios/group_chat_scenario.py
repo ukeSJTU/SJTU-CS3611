@@ -61,14 +61,19 @@ class GroupChatScenario(StressTestScenario):
     def __init__(
         self, client_config: ClientConfig, common_args: argparse.Namespace
     ) -> None:
-        super().__init__("GroupChat", client_config, common_args)
+        """
+        Initialize the group chat scenario.
 
-        # Use dedicated test database
-        self.test_db_path = Path("./stress_test_group_chat.db")
+        Args:
+            client_config: Client configuration
+            common_args: Common command line arguments
+        """
+        super().__init__("GroupChat", client_config, common_args)
+        self.db_path = getattr(common_args, "test_db_path", "./stress_test.db")
         self.messages_per_client = getattr(common_args, "messages_per_client", 5)
         self.message_interval_sec = getattr(common_args, "message_interval_sec", 1.0)
-        self.login_timeout_sec = getattr(common_args, "login_timeout_sec", 15)
         self.groups_per_test = getattr(common_args, "groups_per_test", 2)
+        self.timeout_sec = getattr(common_args, "timeout_sec", 15)
 
         # Performance tracking - 修复类型注解
         self.user_mapping: Dict[str, str] = {}  # username -> UserId (string)
@@ -90,17 +95,16 @@ class GroupChatScenario(StressTestScenario):
         logger.info(f"[{self.scenario_name}] Setting up dedicated test environment...")
 
         # Remove existing test database
-        if self.test_db_path.exists():
-            self.test_db_path.unlink()
+        db_path = Path(self.db_path)
+        if db_path.exists():
+            db_path.unlink()
             logger.info(f"[{self.scenario_name}] Removed existing test database")
 
         # Initialize test database
-        await initialize_database(str(self.test_db_path))
-        logger.info(
-            f"[{self.scenario_name}] Initialized test database: {self.test_db_path}"
-        )
+        await initialize_database(str(self.db_path))
+        logger.info(f"[{self.scenario_name}] Initialized test database: {self.db_path}")
 
-        async with aiosqlite.connect(str(self.test_db_path)) as db:
+        async with aiosqlite.connect(str(self.db_path)) as db:
             # Create test users
             await seed_user_simple(db, self.common_args.num_clients)
             logger.info(
@@ -237,47 +241,62 @@ class GroupChatScenario(StressTestScenario):
             return
 
         # Wait for authentication
-        login_success = False
-        while time.time() - login_start < self.login_timeout_sec:
-            if client_core.app_state.is_authenticated():
-                login_success = True
-                break
-            await asyncio.sleep(0.1)
+        try:
+            from scripts.stress.utils import wait_for_auth_status
 
-        login_duration = (time.time() - login_start) * 1000
+            await asyncio.wait_for(
+                wait_for_auth_status(client_core, client_id), timeout=self.timeout_sec
+            )
 
-        if not login_success:
+            login_duration = (time.time() - login_start) * 1000
+            await self.stats_collector.record_event_end(
+                "login", client_id, success=True
+            )
+            self._record_message_metric(client_id, "login", duration_ms=login_duration)
+            logger.info(
+                f"[{self.scenario_name}] Client {client_id} logged in successfully"
+            )
+
+            # Join groups phase
+            await self._join_groups(client_id, client_core, username)
+
+            # Wait for all clients to be ready
+            await asyncio.sleep(2.0)
+
+            # Message sending phase
+            for msg_num in range(self.messages_per_client):
+                await self._send_group_message(
+                    client_id, client_core, username, msg_num + 1
+                )
+
+                if msg_num < self.messages_per_client - 1:
+                    await asyncio.sleep(self.message_interval_sec)
+
+            logger.info(
+                f"[{self.scenario_name}] Client {client_id} completed all message attempts"
+            )
+
+            # Hold connection for observation
+            await asyncio.sleep(self.common_args.duration_sec)
+
+        except asyncio.TimeoutError:
+            logger.error(
+                f"[{self.scenario_name}] Client {client_id} login timed out after {self.timeout_sec}s"
+            )
             await self.stats_collector.record_event_end(
                 "login", client_id, success=False, error="login_timeout"
             )
             client_core.disconnect()
             return
-
-        await self.stats_collector.record_event_end("login", client_id, success=True)
-        self._record_message_metric(client_id, "login", duration_ms=login_duration)
-        logger.info(f"[{self.scenario_name}] Client {client_id} logged in successfully")
-
-        # Join groups phase
-        await self._join_groups(client_id, client_core, username)
-
-        # Wait for all clients to be ready
-        await asyncio.sleep(2.0)
-
-        # Message sending phase
-        for msg_num in range(self.messages_per_client):
-            await self._send_group_message(
-                client_id, client_core, username, msg_num + 1
+        except Exception as e:
+            logger.error(
+                f"[{self.scenario_name}] Client {client_id} login error: {str(e)}"
             )
-
-            if msg_num < self.messages_per_client - 1:
-                await asyncio.sleep(self.message_interval_sec)
-
-        logger.info(
-            f"[{self.scenario_name}] Client {client_id} completed all message attempts"
-        )
-
-        # Hold connection for observation
-        await asyncio.sleep(self.common_args.duration_sec)
+            await self.stats_collector.record_event_end(
+                "login", client_id, success=False, error=f"login_error: {str(e)}"
+            )
+            client_core.disconnect()
+            return
 
         # Disconnect
         client_core.disconnect()

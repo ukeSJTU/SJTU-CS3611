@@ -21,6 +21,7 @@ from scripts.stress.utils import (
     get_report_filename,
     is_server_running,
     reset_test_database,
+    save_test_report,
     start_server,
     stop_server,
 )
@@ -87,24 +88,10 @@ def parse_arguments() -> argparse.Namespace:
         help="Duration for clients to stay active or send messages (scenario-dependent)",
     )
     parser.add_argument(
-        "--ramp_up_period_sec",
-        type=int,
-        default=5,
-        help="Period over which to ramp up clients (seconds)",
-    )
-
-    # Login scenario parameters
-    parser.add_argument(
-        "--login_timeout_sec",
+        "--timeout_sec",
         type=int,
         default=15,
-        help="Timeout for each login attempt (for login scenario)",
-    )
-    parser.add_argument(
-        "--hold_connection_sec",
-        type=int,
-        default=10,
-        help="How long successful clients should hold connection (for login scenario)",
+        help="Timeout for operations like login attempts or message sending",
     )
 
     # Private_chat scenario parameters
@@ -273,12 +260,7 @@ async def main() -> None:
         print("=" * 73)
 
         # Save report to file
-        try:
-            with open(report_filepath, "w") as f:
-                json.dump(report, f, indent=4, default=str)
-            logger.info(f"Report saved to {report_filepath}")
-        except Exception as e:
-            logger.error(f"Failed to save report to {report_filepath}: {e}")
+        save_test_report(report, str(report_filepath))
     finally:
         # Stop server if we started it
         if server_process:

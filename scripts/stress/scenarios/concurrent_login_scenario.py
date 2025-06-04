@@ -7,7 +7,6 @@ ability to handle many concurrent login attempts.
 
 import argparse
 import asyncio
-import time
 
 import aiosqlite
 
@@ -38,10 +37,9 @@ class ConcurrentLoginScenario(StressTestScenario):
         """
         super().__init__("ConcurrentLogin", client_config, common_args)
         self.db_path = getattr(common_args, "test_db_path", "./stress_test.db")
-        self.hold_connection_sec = getattr(common_args, "hold_connection_sec", 10)
-        self.login_timeout_sec = getattr(common_args, "login_timeout_sec", 15)
+        self.timeout_sec = getattr(common_args, "timeout_sec", 15)
 
-        # TODO:
+        # Stagger interval for client connections
         self.stagger_interval_sec = 1.0
 
     async def _setup_scenario_specific_data(self) -> None:
@@ -98,8 +96,7 @@ class ConcurrentLoginScenario(StressTestScenario):
         2. Connects to the server
         3. Attempts to login
         4. Waits for authentication confirmation
-        5. Optionally holds the connection
-        6. Disconnects
+        5. Disconnects
 
         Args:
             client_id: ID of the simulated client
@@ -157,17 +154,14 @@ class ConcurrentLoginScenario(StressTestScenario):
 
         client_log("INFO", "Login request sent, waiting for authentication")
 
-        # Wait for login to complete
-        login_success = False
-        wait_start_time = time.monotonic()
+        # Wait for login to complete with timeout
+        try:
+            from scripts.stress.utils import wait_for_auth_status
 
-        while time.monotonic() - wait_start_time < self.login_timeout_sec:
-            if client_core.app_state.is_authenticated():
-                login_success = True
-                break
-            await asyncio.sleep(0.1)
+            await asyncio.wait_for(
+                wait_for_auth_status(client_core, client_id), timeout=self.timeout_sec
+            )
 
-        if login_success:
             client_log("INFO", "Successfully authenticated")
             await self.stats_collector.record_event_end(
                 "login", client_id, success=True
@@ -178,16 +172,20 @@ class ConcurrentLoginScenario(StressTestScenario):
                 "active_authenticated_users", client_id
             )
 
-            # Hold connection if specified
-            if self.hold_connection_sec > 0:
-                client_log(
-                    "INFO", f"Holding connection for {self.hold_connection_sec} seconds"
-                )
-                await asyncio.sleep(self.hold_connection_sec)
-        else:
-            client_log("ERROR", "Login failed or timed out")
+            # Hold connection for the duration of the test
+            await asyncio.sleep(self.common_args.duration_sec)
+
+        except asyncio.TimeoutError:
+            client_log(
+                "ERROR", f"Login authentication timed out after {self.timeout_sec}s"
+            )
             await self.stats_collector.record_event_end(
-                "login", client_id, success=False, error="login_timeout_or_failed"
+                "login", client_id, success=False, error="login_timeout"
+            )
+        except Exception as e:
+            client_log("ERROR", f"Exception during login: {str(e)}")
+            await self.stats_collector.record_event_end(
+                "login", client_id, success=False, error=f"login_error: {str(e)}"
             )
 
         # Disconnect

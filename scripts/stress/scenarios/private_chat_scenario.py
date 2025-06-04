@@ -7,8 +7,6 @@ Tests the system's ability to handle concurrent private message sending.
 import argparse
 import asyncio
 import random
-import time
-from typing import Dict
 
 import aiosqlite
 
@@ -16,7 +14,6 @@ from scripts.seed import seed_user_simple
 from scripts.stress.scenarios.base_scenario import StressTestScenario
 from src.common.config import ClientConfig
 from src.common.logger import logger
-from src.common.models import UserId
 from src.server.database.db_init import initialize_database
 from src.server.database.user import get_user_by_username
 
@@ -35,14 +32,19 @@ class PrivateChatScenario(StressTestScenario):
     def __init__(
         self, client_config: ClientConfig, common_args: argparse.Namespace
     ) -> None:
-        super().__init__("PrivateChat", client_config, common_args)
-        self.db_path = "./chat_server.db"
-        self.messages_per_client = getattr(common_args, "messages_per_client", 3)
-        self.message_interval_sec = getattr(common_args, "message_interval_sec", 1.0)
-        self.login_timeout_sec = getattr(common_args, "login_timeout_sec", 15)
+        """
+        Initialize the private chat scenario.
 
-        # Store username to UserID mapping
-        self.user_mapping: Dict[str, UserId] = {}
+        Args:
+            client_config: Client configuration
+            common_args: Common command line arguments
+        """
+        super().__init__("PrivateChat", client_config, common_args)
+        self.db_path = getattr(common_args, "test_db_path", "./stress_test.db")
+        self.messages_per_client = getattr(common_args, "messages_per_client", 5)
+        self.message_interval_sec = getattr(common_args, "message_interval_sec", 1.0)
+        self.timeout_sec = getattr(common_args, "timeout_sec", 15)
+        self.user_mapping = {}  # Maps usernames to user IDs
 
     async def _setup_scenario_specific_data(self) -> None:
         """Setup test users and collect their UserIds for private messaging."""
@@ -155,46 +157,56 @@ class PrivateChatScenario(StressTestScenario):
         client_log("INFO", "Login request sent, waiting for authentication")
 
         # Wait for authentication
-        login_success = False
-        wait_start = time.monotonic()
+        try:
+            from scripts.stress.utils import wait_for_auth_status
 
-        while time.monotonic() - wait_start < self.login_timeout_sec:
-            if client_core.app_state.is_authenticated():
-                login_success = True
-                break
-            await asyncio.sleep(0.1)
+            await asyncio.wait_for(
+                wait_for_auth_status(client_core, client_id), timeout=self.timeout_sec
+            )
 
-        if not login_success:
-            client_log("ERROR", "Login failed or timed out")
+            client_log("INFO", "Successfully authenticated")
+            await self.stats_collector.record_event_end(
+                "login", client_id, success=True
+            )
+
+            # Send private messages using correct user IDs
+            for msg_num in range(self.messages_per_client):
+                client_log(
+                    "INFO", f"Sending message {msg_num + 1}/{self.messages_per_client}"
+                )
+                await self._send_private_message(
+                    client_id, client_core, username, msg_num + 1
+                )
+
+                # Wait between messages
+                if msg_num < self.messages_per_client - 1:
+                    await asyncio.sleep(self.message_interval_sec)
+
+            client_log("INFO", "Completed all message attempts")
+
+            # Hold connection
+            client_log(
+                "INFO",
+                f"Holding connection for {self.common_args.duration_sec} seconds",
+            )
+            await asyncio.sleep(self.common_args.duration_sec)
+
+        except asyncio.TimeoutError:
+            client_log(
+                "ERROR", f"Login authentication timed out after {self.timeout_sec}s"
+            )
             await self.stats_collector.record_event_end(
                 "login", client_id, success=False, error="login_timeout"
             )
             client_core.disconnect()
             return
-
-        client_log("INFO", "Successfully authenticated")
-        await self.stats_collector.record_event_end("login", client_id, success=True)
-
-        # Send private messages using correct user IDs
-        for msg_num in range(self.messages_per_client):
-            client_log(
-                "INFO", f"Sending message {msg_num + 1}/{self.messages_per_client}"
+        except Exception as e:
+            client_log("ERROR", f"Exception during login: {str(e)}")
+            await self.stats_collector.record_event_end(
+                "login", client_id, success=False, error=f"login_error: {str(e)}"
             )
-            await self._send_private_message(
-                client_id, client_core, username, msg_num + 1
-            )
-
-            # Wait between messages
-            if msg_num < self.messages_per_client - 1:
-                await asyncio.sleep(self.message_interval_sec)
-
-        client_log("INFO", "Completed all message attempts")
-
-        # Hold connection
-        client_log(
-            "INFO", f"Holding connection for {self.common_args.duration_sec} seconds"
-        )
-        await asyncio.sleep(self.common_args.duration_sec)
+            client_core.disconnect()
+            return
 
         # Disconnect
         client_log("INFO", "Disconnecting from server")

@@ -1,38 +1,40 @@
 import argparse
 import asyncio
+import json
 import os
 import socket
 import subprocess
+import threading
 import time
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
+from typing import Dict, List, Optional
 
-from src.common.config import (
-    ServerConfig,
-)
+from src.common.config import ServerConfig
 from src.common.logger import logger
 
-# def create_default_client_config() -> ClientConfig:
-#     """
-#     Create a default client configuration when the config file is not found.
 
-#     Returns:
-#         A basic ClientConfig object with default values
-#     """
+@dataclass
+class LoginAttemptStats:
+    """Statistics for a single login attempt."""
 
-#     return ClientConfig(
-#         server_host="localhost",
-#         server_port=8443,
-#         log=LogConfig(
-#             level="INFO",
-#             file_path="logs/stress_client.log",
-#             format="{time} | {level} | {message}",
-#             rotation="1 MB",
-#             retention="7 days",
-#         ),
-#         tls=TLSClientConfig(enabled=False),
-#         default_username="stress_tester",
-#     )
+    client_id: int
+    login_duration_seconds: float
+    login_success: bool
+    error_message: str = ""
+
+
+@dataclass
+class LoginSummaryReport:
+    """Summary report for login stress test."""
+
+    test_config: Dict
+    total_clients: int
+    logins_successful: int
+    logins_failed: int
+    login_success_rate: float
+    average_login_duration_seconds: float  # For successful logins
+    client_details: List[Dict]
 
 
 def is_server_running(host: str, port: int) -> bool:
@@ -83,6 +85,21 @@ async def wait_for_server_ready(host: str, port: int, timeout: int = 30) -> bool
 
     logger.error(f"Server failed to start within {timeout} seconds")
     return False
+
+
+def drain_pipe(pipe, prefix):
+    """
+    Drain a pipe and log its output with a prefix.
+
+    Args:
+        pipe: The pipe to drain
+        prefix: Prefix to add to each log line
+    """
+    try:
+        for line in iter(pipe.readline, ""):
+            logger.debug(f"[{prefix}] {line.strip()}")
+    finally:
+        pipe.close()
 
 
 async def start_server(
@@ -142,26 +159,20 @@ async def start_server(
             start_new_session=True,  # This creates a new process group to better isolate the server
         )
 
-        # Start a thread to log server output for debugging
-        def log_server_output(process):
-            while True:
-                stdout_line = process.stdout.readline() if process.stdout else ""
-                stderr_line = process.stderr.readline() if process.stderr else ""
-
-                if stdout_line:
-                    logger.debug(f"Server stdout: {stdout_line.strip()}")
-                if stderr_line:
-                    logger.error(f"Server stderr: {stderr_line.strip()}")
-
-                if not stdout_line and not stderr_line and process.poll() is not None:
-                    break
-
-        import threading
-
-        log_thread = threading.Thread(
-            target=log_server_output, args=(server_process,), daemon=True
-        )
-        log_thread.start()
+        if server_process.stdout:
+            stdout_thread = threading.Thread(
+                target=drain_pipe,
+                args=(server_process.stdout, "SERVER_STDOUT"),
+                daemon=True,
+            )
+            stdout_thread.start()
+        if server_process.stderr:
+            stderr_thread = threading.Thread(
+                target=drain_pipe,
+                args=(server_process.stderr, "SERVER_STDERR"),
+                daemon=True,
+            )
+            stderr_thread.start()
 
         # Wait for server to be ready
         if await wait_for_server_ready(
@@ -246,14 +257,14 @@ def get_report_filename(args: argparse.Namespace) -> str:
 
     # Add scenario-specific parameters
     if args.scenario == "login":
-        filename += f"_timeout{args.login_timeout_sec}s_hold{args.hold_connection_sec}s"
+        filename += f"_timeout{args.timeout_sec}s"
     elif args.scenario in ["private_chat", "group_chat"]:
         filename += f"_msgs{args.messages_per_client}_int{args.message_interval_sec}s"
         if args.scenario == "group_chat":
             filename += f"_groups{args.groups_per_test}"
 
-    # Add duration and ramp-up information
-    filename += f"_dur{args.duration_sec}s_ramp{args.ramp_up_period_sec}s"
+    # Add duration information
+    filename += f"_dur{args.duration_sec}s"
 
     return str(output_dir / f"{filename}.json")
 
@@ -292,3 +303,38 @@ async def reset_test_database(test_db_path: str) -> None:
         logger.info("Database reset completed successfully")
     except Exception as e:
         logger.error(f"Error resetting database: {e}")
+
+
+async def wait_for_auth_status(
+    client_instance, client_id: int, poll_interval: float = 0.1
+):
+    """
+    Helper coroutine to poll authentication status.
+
+    Args:
+        client_instance: Client instance to check authentication status
+        client_id: ID of the client for logging
+        poll_interval: How often to check authentication status in seconds
+
+    Returns:
+        True when authentication is successful
+    """
+    while not client_instance.app_state.is_authenticated():
+        await asyncio.sleep(poll_interval)
+    return True
+
+
+def save_test_report(report: Dict, report_filepath: str) -> None:
+    """
+    Save test report to a JSON file.
+
+    Args:
+        report: Dictionary containing test report data
+        report_filepath: Path to save the report
+    """
+    try:
+        with open(report_filepath, "w", encoding="utf-8") as f:
+            json.dump(report, f, indent=2, ensure_ascii=False)
+        logger.info(f"Summary report saved to {report_filepath}")
+    except IOError as e:
+        logger.error(f"Failed to save summary report to {report_filepath}: {e}")
