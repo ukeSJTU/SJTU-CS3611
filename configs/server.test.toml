@@ -6,7 +6,7 @@ level = "DEBUG"
 format = "<green>{time:YYYY-MM-DD HH:mm:ss.SSS}</green> | <level>{level: <8}</level> | <cyan>{name}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> - <level>{message}</level>"
 rotation = "10 MB"
 retention = "7 days"
-file_path = "logs/server_{time:YYYY-MM-DD}.log"
+file_path = "logs/stress_test_server_{time:YYYY-MM-DD}.log"
 
 [heartbeat]
 timeout_seconds = 60.0
