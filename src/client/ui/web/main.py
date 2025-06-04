@@ -9,6 +9,7 @@ from streamlit_autorefresh import st_autorefresh
 from src.client.args import get_config_overrides, parse_streamlit_arguments
 from src.client.ui.web.pages.group_chat import group_chat_page
 from src.client.ui.web.pages.login import login_page
+from src.client.ui.web.pages.logout import logout_page
 from src.client.ui.web.pages.private_chat import private_chat_page
 from src.client.ui.web.pages.registration import registration_page
 from src.client.ui.web.pages.settings import settings_page
@@ -142,10 +143,6 @@ def main() -> None:
 
     # Main application logic
     if not st.session_state.authenticated:
-        logger.critical("Not authenticated")
-        logger.critical(
-            f"st.session_state.registration_mode: {st.session_state.registration_mode}"
-        )
         if st.session_state.registration_mode:
             pg = st.navigation(
                 {
@@ -155,7 +152,11 @@ def main() -> None:
                             title="Register",
                             icon=":material/app_registration:",
                         ),
-                        st.Page(login_page, title="Login", icon=":material/login:"),
+                        st.Page(
+                            login_page,
+                            title="Login",
+                            icon=":material/login:",
+                        ),
                     ],
                     "Settings": [
                         st.Page(
@@ -167,8 +168,17 @@ def main() -> None:
         else:
             pg = st.navigation(
                 {
-                    "Login": [
-                        st.Page(login_page, title="Login", icon=":material/login:")
+                    "Account": [
+                        # st.Page(
+                        #     registration_page,
+                        #     title="Register",
+                        #     icon=":material/app_registration:",
+                        # ),
+                        st.Page(
+                            login_page,
+                            title="Login",
+                            icon=":material/login:",
+                        ),
                     ],
                     "Settings": [
                         st.Page(
@@ -187,6 +197,9 @@ def main() -> None:
                     st.Page(
                         group_chat_page, title="Group Chat", icon=":material/group:"
                     ),
+                ],
+                "Account": [
+                    st.Page(logout_page, title="Logout", icon=":material/logout:"),
                 ],
                 "Settings": [
                     st.Page(settings_page, title="Settings", icon=":material/settings:")
