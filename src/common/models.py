@@ -365,6 +365,15 @@ class MessageContent(BaseModel):
         return self
 
 
+class PrivateChatMessageStatus(str, Enum):
+    """
+    Enum defining private chat message status values.
+    """
+
+    ACTIVE = "ACTIVE"
+    RECALLED = "RECALLED"
+
+
 class PrivateChatMessage(BaseModel):
     """
     Represents a private chat message.
@@ -385,9 +394,17 @@ class PrivateChatMessage(BaseModel):
         description="User ID of the recipient of the private chat message."
     )
     content: MessageContent = Field(description="Content of the private chat message.")
+    status: PrivateChatMessageStatus = Field(
+        default=PrivateChatMessageStatus.ACTIVE,
+        description="Status of the message (active or recalled).",
+    )
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(UTC),
         description="Timestamp of the private chat message creation.",
+    )
+    recalled_at: Optional[datetime] = Field(
+        default=None,
+        description="Timestamp when the message was recalled (if applicable).",
     )
 
 

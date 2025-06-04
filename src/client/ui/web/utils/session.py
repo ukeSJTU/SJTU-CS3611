@@ -68,6 +68,8 @@ def initialize_session_state() -> None:
 
 def clear_auth_session_state() -> None:
     """Clear authentication-related session state."""
+    st.session_state.client_core.logout()
+    st.session_state.app_state.set_authenticated(False)
     st.session_state.authenticated = False
     st.session_state.username = ""
     st.session_state.user_id = ""

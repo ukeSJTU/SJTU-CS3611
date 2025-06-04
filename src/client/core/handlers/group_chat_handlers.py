@@ -385,14 +385,20 @@ class GroupChatHandler:
             all_groups = []  # refer to the available groups that user can see and join
 
             for group_info in payload.groups:
-                if group_info.user_role is None:
-                    # User is not a member of the group
+                # First check if the user is already a member of the group
+                group_id = GroupId(group_info.group_id)
+                is_already_member = self.app_state.is_user_member_of_group(
+                    group_id, self._get_current_user_id()
+                )
+
+                if group_info.user_role is None and not is_already_member:
+                    # If the user is not a member of the group, add it to the all_groups list
                     logger.debug(
                         f"User {self._get_current_user_id()} is not a member of group: {group_info.group_id}. Add to all_groups"
                     )
                     all_groups.append(group_info)
-
                 else:
+                    # If user is a member of the group, process the group info
                     logger.debug(
                         f"User {self._get_current_user_id()} is a member of group: {group_info.group_id}. Process group info"
                     )
@@ -514,14 +520,19 @@ class GroupChatHandler:
             f"{payload.recalled_server_message_id} in group {payload.group_id}"
         )
 
-        # TODO: Implement message recall functionality in application state
-        # This would involve marking the message as recalled in the state
-        # For now, just log the notification
-
-        logger.debug(
-            f"Message {payload.recalled_server_message_id} recalled by "
-            f"user {payload.recalled_by_user_id} at {payload.recall_timestamp}"
+        # Mark the message as recalled in the application state
+        recalled_message = self.app_state.mark_group_message_recalled(
+            GroupId(payload.group_id), payload.recalled_server_message_id
         )
+
+        if recalled_message:
+            logger.info(
+                f"Successfully marked message {payload.recalled_server_message_id} as recalled in group {payload.group_id}"
+            )
+        else:
+            logger.warning(
+                f"Failed to mark message {payload.recalled_server_message_id} as recalled in group {payload.group_id}: message not found"
+            )
 
     def _get_current_user_id(self) -> UserId:
         """

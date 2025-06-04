@@ -7,11 +7,12 @@ import streamlit as st
 from streamlit_autorefresh import st_autorefresh
 
 from src.client.args import get_config_overrides, parse_streamlit_arguments
+from src.client.ui.web.pages.dashboard import dashboard_page
 from src.client.ui.web.pages.group_chat import group_chat_page
 from src.client.ui.web.pages.login import login_page
+from src.client.ui.web.pages.logout import logout_page
 from src.client.ui.web.pages.private_chat import private_chat_page
 from src.client.ui.web.pages.registration import registration_page
-from src.client.ui.web.pages.settings import settings_page
 from src.client.ui.web.services.state_manager import (
     check_authentication_state,
     setup_client_core,
@@ -142,10 +143,6 @@ def main() -> None:
 
     # Main application logic
     if not st.session_state.authenticated:
-        logger.critical("Not authenticated")
-        logger.critical(
-            f"st.session_state.registration_mode: {st.session_state.registration_mode}"
-        )
         if st.session_state.registration_mode:
             pg = st.navigation(
                 {
@@ -155,11 +152,17 @@ def main() -> None:
                             title="Register",
                             icon=":material/app_registration:",
                         ),
-                        st.Page(login_page, title="Login", icon=":material/login:"),
-                    ],
-                    "Settings": [
                         st.Page(
-                            settings_page, title="Settings", icon=":material/settings:"
+                            login_page,
+                            title="Login",
+                            icon=":material/login:",
+                        ),
+                    ],
+                    "Dashboard": [
+                        st.Page(
+                            dashboard_page,
+                            title="Dashboard",
+                            icon=":material/dashboard:",
                         )
                     ],
                 }
@@ -167,12 +170,23 @@ def main() -> None:
         else:
             pg = st.navigation(
                 {
-                    "Login": [
-                        st.Page(login_page, title="Login", icon=":material/login:")
-                    ],
-                    "Settings": [
+                    "Account": [
+                        # st.Page(
+                        #     registration_page,
+                        #     title="Register",
+                        #     icon=":material/app_registration:",
+                        # ),
                         st.Page(
-                            settings_page, title="Settings", icon=":material/settings:"
+                            login_page,
+                            title="Login",
+                            icon=":material/login:",
+                        ),
+                    ],
+                    "Dashboard": [
+                        st.Page(
+                            dashboard_page,
+                            title="Dashboard",
+                            icon=":material/dashboard:",
                         )
                     ],
                 }
@@ -188,8 +202,13 @@ def main() -> None:
                         group_chat_page, title="Group Chat", icon=":material/group:"
                     ),
                 ],
-                "Settings": [
-                    st.Page(settings_page, title="Settings", icon=":material/settings:")
+                "Account": [
+                    st.Page(logout_page, title="Logout", icon=":material/logout:"),
+                ],
+                "Dashboard": [
+                    st.Page(
+                        dashboard_page, title="Dashboard", icon=":material/dashboard:"
+                    )
                 ],
             }
         )

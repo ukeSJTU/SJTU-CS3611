@@ -5,7 +5,7 @@ This module contains handlers for authentication-related messages including
 user registration, login, logout, and public key management.
 """
 
-from datetime import datetime
+from datetime import UTC, datetime
 
 from src.common.errors import ErrorCode
 from src.common.logger import logger
@@ -201,6 +201,29 @@ async def handle_logout_request(
             )
             return
 
+        # Broadcast user's offline status to all **other** users
+        # Noter that we should broadcast before actually deauthenticating the session, otherwise current_session will be None
+        _all_sessions = context.session_manager.get_all_sessions()
+        _other_online_users = [
+            UserId(session.user_id) if session.user_id else None
+            for session in _all_sessions
+            if session.user_id != context.current_session.user_id
+        ]
+
+        if _other_online_users:
+            await context.communicator.broadcast_to_specific_users(
+                _other_online_users,  # type: ignore
+                MessageType.USER_STATUS_UPDATE_NOTIFICATION,
+                UserStatusUpdateNotificationPayload(
+                    content=UserStatusInfo(
+                        user_id=UserId(context.current_session.user_id),
+                        username=context.current_session.username,  # type: ignore
+                        status=UserStatus.OFFLINE,
+                        last_seen=datetime.now(UTC),
+                    )
+                ),
+            )
+
         user_id = context.current_session.user_id
         username = context.current_session.username or "Unknown User"
 
@@ -222,11 +245,6 @@ async def handle_logout_request(
             logger.info(
                 f"Session deauthenticated for user {username} (ID: {user_id}) by SessionManager."
             )
-
-        # Broadcast offline status to other users
-        # await _broadcast_user_status_change_by_id(
-        #     context, user_id, username, online=False
-        # ) # TODO: implement
 
         # Send logout success response
         await context.communicator.send_response(

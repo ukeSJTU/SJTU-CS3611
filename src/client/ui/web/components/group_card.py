@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Callable, Dict, List, Optional
 
 import streamlit as st
@@ -9,6 +9,22 @@ if TYPE_CHECKING:
 from src.client.state import GroupChatStateData
 from src.common.env import DEFAULT_USERNAME
 from src.common.models import GroupChatMessage, GroupId, UserId, UserStatusInfo
+
+
+def format_message_time(timestamp: datetime) -> str:
+    """Format message timestamp"""
+    now = datetime.now(UTC)
+    if timestamp.tzinfo is None:
+        timestamp = timestamp.replace(tzinfo=UTC)
+    diff = now - timestamp
+
+    if diff.days > 0:
+        return timestamp.strftime("%m/%d")
+    elif diff.seconds > 3600:
+        return timestamp.strftime("%H:%M")
+    else:
+        minutes = diff.seconds // 60
+        return f"{minutes} min ago" if minutes > 0 else "just now"
 
 
 def group_list_component(
@@ -39,7 +55,11 @@ def group_list_component(
     sorted_groups = sorted(
         groups,
         key=lambda g: (
-            g.client_metadata.last_message_timestamp or datetime.min,
+            format_message_time(
+                g.client_metadata.last_message_timestamp
+                if g.client_metadata.last_message_timestamp
+                else datetime.min
+            ),
             g.group_info.group_name,
         ),
         reverse=True,
@@ -65,31 +85,19 @@ def group_list_component(
         if last_message_preview and len(last_message_preview) > 30:
             last_message_preview = last_message_preview[:27] + "..."
 
-        # Style for the group card
-        is_selected = selected_group_id == group_id
-        bg_color = "#f0f7ff" if is_selected else "#ffffff"
-        border_color = "#007bff" if is_selected else "#e0e0e0"
+        # Style for the group card # TODO add or later will be removed
+        # is_selected = selected_group_id == group_id
+        # bg_color = "#f0f7ff" if is_selected else "#ffffff"
+        # border_color = "#007bff" if is_selected else "#e0e0e0"
 
         # Create a container for the group card
         with st.container(border=True):
             st.markdown(
                 f"""
-                <div style="
-                    background-color: {bg_color}; 
-                    border: 1px solid {border_color}; 
-                    border-radius: 5px; 
-                    padding: 10px; 
-                    margin-bottom: 5px;
-                    cursor: pointer;
-                ">
-                    <div style="display: flex; justify-content: space-between;">
-                        <div><strong>{group_name}{role_badge}</strong></div>
-                        {"<span style='color: #ff4b4b; font-weight: bold;'>" + str(unread_count) + "</span>" if unread_count > 0 else ""}
-                    </div>
-                    <div style="color: #666; font-size: 0.9em; margin-top: 5px;">{last_message_preview}</div>
-                </div>
+                **{group_name}**{role_badge if role_badge else ""}
+
+                Unread: {unread_count}
                 """,
-                unsafe_allow_html=True,
             )
 
             # Invisible button to make the whole card clickable

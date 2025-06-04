@@ -5,7 +5,13 @@ from typing import List, Optional
 import aiosqlite
 
 from src.common.logger import logger
-from src.common.models import MessageContent, PrivateChatMessage, RatchetHeader, UserId
+from src.common.models import (
+    MessageContent,
+    PrivateChatMessage,
+    PrivateChatMessageStatus,
+    RatchetHeader,
+    UserId,
+)
 
 
 def _generate_message_id() -> str:
@@ -95,13 +101,20 @@ def _db_row_to_private_chat_message(row: dict) -> PrivateChatMessage:
     """
     content = _db_row_to_message_content(row)
 
+    # Parse recalled_at if it exists
+    recalled_at = None
+    if row.get("recalled_at"):
+        recalled_at = datetime.fromisoformat(row["recalled_at"]).replace(tzinfo=UTC)
+
     return PrivateChatMessage(
         id=row["id"],
         message_id=row["message_id"],
         sender_user_id=UserId(row["sender_user_id"]),
         recipient_user_id=UserId(row["recipient_user_id"]),
         content=content,
+        status=row["status"],
         created_at=datetime.fromisoformat(row["created_at"]).replace(tzinfo=UTC),
+        recalled_at=recalled_at,
     )
 
 
@@ -142,8 +155,8 @@ async def create_private_chat_message(
                 ratchet_header_sender_ratchet_public_key,
                 ratchet_header_message_number_in_chain,
                 ratchet_header_previous_message_number_in_chain,
-                created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                status, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
             (
                 message_id,
@@ -158,6 +171,7 @@ async def create_private_chat_message(
                 content_fields["ratchet_header_sender_ratchet_public_key"],
                 content_fields["ratchet_header_message_number_in_chain"],
                 content_fields["ratchet_header_previous_message_number_in_chain"],
+                PrivateChatMessageStatus.ACTIVE,
                 created_at.isoformat(),
             ),
         )
@@ -171,6 +185,7 @@ async def create_private_chat_message(
             sender_user_id=sender_user_id,
             recipient_user_id=recipient_user_id,
             content=content,
+            status=PrivateChatMessageStatus.ACTIVE,
             created_at=created_at,
         )
 
@@ -429,3 +444,54 @@ async def get_recent_conversations_for_user(
     except Exception as e:
         logger.error(f"Error getting recent conversations for user {user_id}: {str(e)}")
         return []
+
+
+async def recall_private_chat_message(
+    db: aiosqlite.Connection, message_id: str, user_id: UserId
+) -> bool:
+    """
+    Recall a private chat message (mark as recalled).
+
+    Args:
+        db: Database connection
+        message_id: Message ID to recall
+        user_id: User ID requesting the recall (must be the sender)
+
+    Returns:
+        True if successful, False otherwise
+    """
+    try:
+        # First check if the message exists and was sent by this user
+        db.row_factory = aiosqlite.Row
+        cursor = await db.execute(
+            """
+            SELECT * FROM private_chat_messages 
+            WHERE message_id = ? AND sender_user_id = ?
+        """,
+            (message_id, str(user_id)),
+        )
+
+        row = await cursor.fetchone()
+        if not row:
+            logger.warning(
+                f"Cannot recall message {message_id}: not found or user {user_id} is not the sender"
+            )
+            return False
+
+        # Update the message status to RECALLED
+        recalled_at = datetime.now(UTC)
+        cursor = await db.execute(
+            """
+            UPDATE private_chat_messages
+            SET status = ?, recalled_at = ?
+            WHERE message_id = ?
+        """,
+            (PrivateChatMessageStatus.RECALLED, recalled_at.isoformat(), message_id),
+        )
+
+        await db.commit()
+        return cursor.rowcount > 0
+
+    except Exception as e:
+        logger.error(f"Error recalling private chat message {message_id}: {str(e)}")
+        return False

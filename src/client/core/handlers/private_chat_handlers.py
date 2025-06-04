@@ -147,6 +147,9 @@ class PrivateChatHandler:
     ) -> None:
         """
         Process incoming private chat message recall notification.
+
+        Args:
+            message: The private chat message recall notification.
         """
         payload: ReceivePrivateChatMessageRecallNotificationPayload = message.payload
 
@@ -154,17 +157,50 @@ class PrivateChatHandler:
             f"Received private chat message recall notification: {payload.server_message_id_to_recall}"
         )
 
-        # TODO: not implemented yet
+        # Mark the message as recalled in the application state
+        recalled_message = self.app_state.mark_private_message_recalled(
+            payload.server_message_id_to_recall
+        )
+
+        if recalled_message:
+            logger.info(
+                f"Successfully marked message {payload.server_message_id_to_recall} as recalled"
+            )
+        else:
+            logger.warning(
+                f"Failed to mark message {payload.server_message_id_to_recall} as recalled: message not found"
+            )
 
     def handle_private_chat_message_recall_ack(
         self, message: PrivateChatMessageRecallAckMessage
     ) -> None:
         """
         Process incoming private chat message recall acknowledgment.
+
+        Args:
+            message: The private chat message recall acknowledgment.
         """
         payload: PrivateChatMessageRecallAckPayload = message.payload
 
         logger.info(
             f"Received private chat message recall acknowledgment: {payload.recalled_server_message_id}"
         )
-        # TODO: not implemented yet
+
+        if payload.status:
+            # Mark the message as recalled in the application state
+            recalled_message = self.app_state.mark_private_message_recalled(
+                payload.recalled_server_message_id
+            )
+
+            if recalled_message:
+                logger.info(
+                    f"Successfully marked message {payload.recalled_server_message_id} as recalled"
+                )
+            else:
+                logger.warning(
+                    f"Failed to mark message {payload.recalled_server_message_id} as recalled: message not found"
+                )
+        else:
+            logger.warning(
+                f"Failed to recall message {payload.recalled_server_message_id}: {payload.status_message}"
+            )
