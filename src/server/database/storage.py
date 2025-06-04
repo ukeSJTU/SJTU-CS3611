@@ -420,6 +420,22 @@ class IStorage(ABC):
         pass
 
     @abstractmethod
+    async def recall_private_chat_message(
+        self, message_id: str, user_id: UserId
+    ) -> bool:
+        """
+        Recall a private chat message (mark as recalled).
+
+        Args:
+            message_id: Message ID to recall
+            user_id: User ID requesting the recall (must be the sender)
+
+        Returns:
+            True if successful, False otherwise
+        """
+        pass
+
+    @abstractmethod
     async def get_private_chat_messages_between_users(
         self,
         user_id1: UserId,
@@ -1063,6 +1079,19 @@ class DatabaseStorageService(IStorage):
         except Exception as e:
             logger.error(f"Error getting private chat message by ID: {str(e)}")
             return None
+
+    async def recall_private_chat_message(
+        self, message_id: str, user_id: UserId
+    ) -> bool:
+        """Recall a private chat message (mark as recalled)."""
+        try:
+            async with aiosqlite.connect(self.db_path) as db:
+                return await db_private_chat.recall_private_chat_message(
+                    db, message_id, user_id
+                )
+        except Exception as e:
+            logger.error(f"Error recalling private chat message {message_id}: {str(e)}")
+            return False
 
     async def get_private_chat_messages_between_users(
         self,
@@ -2107,6 +2136,13 @@ class RedisCachedStorageService(IStorage):
         self, message_id: str
     ) -> Optional[PrivateChatMessage]:
         return await self.underlying_storage.get_private_chat_message_by_id(message_id)
+
+    async def recall_private_chat_message(
+        self, message_id: str, user_id: UserId
+    ) -> bool:
+        return await self.underlying_storage.recall_private_chat_message(
+            message_id, user_id
+        )
 
     async def get_private_chat_messages_between_users(
         self,
