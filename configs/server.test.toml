@@ -14,7 +14,7 @@ check_interval_seconds = 10.0
 
 [storage]
 sqlite_db_path = "stress_test.db"
-redis_url = "redis://localhost:6379/0"
+# redis_url = ""
 
 [tls]
 enabled = false  # Disabled for stress testing
