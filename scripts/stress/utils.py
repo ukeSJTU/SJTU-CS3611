@@ -263,9 +263,6 @@ def get_report_filename(args: argparse.Namespace) -> str:
         if args.scenario == "group_chat":
             filename += f"_groups{args.groups_per_test}"
 
-    # Add duration information
-    filename += f"_dur{args.duration_sec}s"
-
     return str(output_dir / f"{filename}.json")
 
 

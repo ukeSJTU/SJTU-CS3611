@@ -35,6 +35,7 @@ python scripts/stress/start.py login --num_clients=10 --manage_server
 | Parameter        | Description                  | Default                 |
 | ---------------- | ---------------------------- | ----------------------- |
 | `--num_clients`  | Number of concurrent clients | 10                      |
+| `--timeout_sec`  | Timeout for operations       | 15                      |
 | `--server_host`  | Server hostname or IP        | From config             |
 | `--server_port`  | Server port                  | From config             |
 | `--config_file`  | Path to client config file   | Default path            |
@@ -62,13 +63,10 @@ Server management options:
 ### Login Scenario
 
 ```bash
-python scripts/stress/start.py login --num_clients=20 --login_timeout_sec=10 --hold_connection_sec=5
+python scripts/stress/start.py login --num_clients=20 --timeout_sec=10
 ```
 
-| Parameter               | Description                             | Default |
-| ----------------------- | --------------------------------------- | ------- |
-| `--login_timeout_sec`   | Timeout for login attempts              | 15      |
-| `--hold_connection_sec` | How long to hold connection after login | 10      |
+No additional parameters required.
 
 ### Private Chat Scenario
 
@@ -80,7 +78,6 @@ python scripts/stress/start.py private_chat --num_clients=20 --messages_per_clie
 | ------------------------ | -------------------------------- | ------- |
 | `--messages_per_client`  | Messages each client should send | 5       |
 | `--message_interval_sec` | Interval between messages        | 1.0     |
-| `--duration_sec`         | Duration for the test            | 30      |
 
 ### Group Chat Scenario
 

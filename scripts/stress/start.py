@@ -82,12 +82,6 @@ def parse_arguments() -> argparse.Namespace:
         "--num_clients", type=int, default=10, help="Number of concurrent clients"
     )
     parser.add_argument(
-        "--duration_sec",
-        type=int,
-        default=30,
-        help="Duration for clients to stay active or send messages (scenario-dependent)",
-    )
-    parser.add_argument(
         "--timeout_sec",
         type=int,
         default=15,
@@ -137,16 +131,6 @@ def parse_arguments() -> argparse.Namespace:
         help="Custom filename for the JSON report (will be saved in scripts/stress/output/)",
     )
 
-    # Server configuration
-    parser.add_argument(
-        "--server_host",
-        type=str,
-        help="Server hostname or IP address (overrides config)",
-    )
-    parser.add_argument(
-        "--server_port", type=int, help="Server port (overrides config)"
-    )
-
     return parser.parse_args()
 
 
@@ -174,26 +158,8 @@ async def main() -> None:
 
         server_config = load_server_config(config_path=args.server_config_file)
 
-        # Apply command line overrides for server host/port if specified
-        if args.server_host:
-            server_config.server_host = args.server_host
-        if args.server_port:
-            server_config.server_port = args.server_port
-
-        # Apply command line overrides for server host/port if specified
-        if args.server_host:
-            if server_config.server_host != client_config.server_host:
-                logger.warning(
-                    f"Server host in config file ({server_config.server_host}) does not match command line argument ({args.server_host}). Using command line argument."
-                )
-                client_config.server_host = args.server_host
-
-        if args.server_port:
-            if server_config.server_port != client_config.server_port:
-                logger.warning(
-                    f"Server port in config file ({server_config.server_port}) does not match command line argument ({args.server_port}). Using command line argument."
-                )
-                client_config.server_port = args.server_port
+        logger.info(f"Client Config: {client_config}")
+        logger.info(f"Server Config: {server_config}")
 
     except FileNotFoundError:
         logger.error(

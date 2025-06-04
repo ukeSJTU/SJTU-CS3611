@@ -12,6 +12,7 @@ import aiosqlite
 
 from scripts.seed import seed_user_simple
 from scripts.stress.scenarios.base_scenario import StressTestScenario
+from scripts.stress.utils import wait_for_auth_status
 from src.common.config import ClientConfig
 from src.common.logger import logger
 from src.server.database.db_init import initialize_database
@@ -38,9 +39,6 @@ class ConcurrentLoginScenario(StressTestScenario):
         super().__init__("ConcurrentLogin", client_config, common_args)
         self.db_path = getattr(common_args, "test_db_path", "./stress_test.db")
         self.timeout_sec = getattr(common_args, "timeout_sec", 15)
-
-        # Stagger interval for client connections
-        self.stagger_interval_sec = 1.0
 
     async def _setup_scenario_specific_data(self) -> None:
         """
@@ -103,13 +101,6 @@ class ConcurrentLoginScenario(StressTestScenario):
         """
         # Create a client-specific logger
 
-        actual_stagger_delay_sec = self.stagger_interval_sec * client_id
-        if actual_stagger_delay_sec > 0:
-            logger.info(
-                f"Client {client_id}: Staggering start by {actual_stagger_delay_sec:.2f} seconds."
-            )
-            await asyncio.sleep(actual_stagger_delay_sec)
-
         client_log = self.get_client_logger(client_id)
 
         # Create a username/password based on client_id
@@ -121,11 +112,13 @@ class ConcurrentLoginScenario(StressTestScenario):
         # Create client
         client_core = await self.create_client()
 
+        current_loop = asyncio.get_running_loop()
+
         # Record connection start
         await self.stats_collector.record_event_start("connection", client_id)
 
         # Try to connect
-        if not client_core.connect():
+        if not await current_loop.run_in_executor(None, client_core.connect):
             client_log("ERROR", "Failed to connect to server")
             await self.stats_collector.record_event_end(
                 "connection", client_id, success=False, error="connect_failed"
@@ -140,15 +133,14 @@ class ConcurrentLoginScenario(StressTestScenario):
 
         # Record login start
         await self.stats_collector.record_event_start("login", client_id)
-
         # Attempt login
         login_request_sent = client_core.login(username, password)
 
         if not login_request_sent:
             client_log("ERROR", "Failed to send login request")
-            await self.stats_collector.record_event_end(
-                "login", client_id, success=False, error="login_request_failed"
-            )
+            # await self.stats_collector.record_event_end(
+            #     "login", client_id, success=False, error="login_request_failed"
+            # )
             client_core.disconnect()
             return
 
@@ -156,24 +148,19 @@ class ConcurrentLoginScenario(StressTestScenario):
 
         # Wait for login to complete with timeout
         try:
-            from scripts.stress.utils import wait_for_auth_status
-
             await asyncio.wait_for(
                 wait_for_auth_status(client_core, client_id), timeout=self.timeout_sec
             )
 
-            client_log("INFO", "Successfully authenticated")
             await self.stats_collector.record_event_end(
                 "login", client_id, success=True
             )
+            client_log("INFO", "Successfully authenticated")
 
             # Track active authenticated users
             await self.stats_collector.record_custom_metric(
                 "active_authenticated_users", client_id
             )
-
-            # Hold connection for the duration of the test
-            await asyncio.sleep(self.common_args.duration_sec)
 
         except asyncio.TimeoutError:
             client_log(
@@ -190,7 +177,7 @@ class ConcurrentLoginScenario(StressTestScenario):
 
         # Disconnect
         client_log("INFO", "Disconnecting from server")
-        client_core.disconnect()
+        await current_loop.run_in_executor(None, client_core.disconnect)
 
     async def _teardown_scenario_specific_data(self) -> None:
         """Clean up after the concurrent login test."""
