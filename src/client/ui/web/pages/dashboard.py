@@ -65,21 +65,14 @@ def dashboard_page() -> None:
         st.header("Server Information")
         col1, col2 = st.columns(2)
         with col1:
-            st.metric("Server Host", st.session_state.config.server_host)
-            st.metric("Server Port", st.session_state.config.server_port)
+            redis_status = "Connected"  # TODO: this is dummy text
+            st.metric("Redis", redis_status)
 
         with col2:
             tls_status = (
                 "Enabled" if st.session_state.config.tls.enabled else "Disabled"
             )
             st.metric("TLS", tls_status)
-
-            # Connection test button
-            if st.button("Test Connection"):
-                if client_core.is_connected:
-                    st.success("✅ Connected to server")
-                else:
-                    st.error("❌ Not connected to server")
 
 
 def user_dashboard() -> None:
