@@ -41,6 +41,9 @@ class ConcurrentLoginScenario(StressTestScenario):
         self.hold_connection_sec = getattr(common_args, "hold_connection_sec", 10)
         self.login_timeout_sec = getattr(common_args, "login_timeout_sec", 15)
 
+        # TODO:
+        self.stagger_interval_sec = 1.0
+
     async def _setup_scenario_specific_data(self) -> None:
         """
         Create necessary test users for login testing.
@@ -102,6 +105,14 @@ class ConcurrentLoginScenario(StressTestScenario):
             client_id: ID of the simulated client
         """
         # Create a client-specific logger
+
+        actual_stagger_delay_sec = self.stagger_interval_sec * client_id
+        if actual_stagger_delay_sec > 0:
+            logger.info(
+                f"Client {client_id}: Staggering start by {actual_stagger_delay_sec:.2f} seconds."
+            )
+            await asyncio.sleep(actual_stagger_delay_sec)
+
         client_log = self.get_client_logger(client_id)
 
         # Create a username/password based on client_id
