@@ -192,7 +192,7 @@ class RetrieveUserStatusPostActionStrategy(PostActionStrategy):
 
 
 class FetchMyGroupsPostActionStrategy(PostActionStrategy):
-    """Strategy to fetch user's groups after successful login."""
+    """Strategy to fetch user's groups and all available groups after successful login."""
 
     def should_execute(
         self, message: AnyMessage, app_state: "ApplicationState"
@@ -226,4 +226,9 @@ class FetchMyGroupsPostActionStrategy(PostActionStrategy):
             message: The message that triggered this post-action
         """
         logger.info("Auto-retrieving user's groups after login")
-        client_core.group_chat_service.get_my_groups()
+        # First get the user's groups
+        client_core.get_groups()
+
+        # Also get all available groups on the server
+        logger.info("Auto-retrieving all available groups after login")
+        client_core.get_groups(get_all=True)

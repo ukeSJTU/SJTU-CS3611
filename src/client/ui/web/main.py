@@ -110,7 +110,7 @@ def main() -> None:
         page_title="Chat Client",
         page_icon="💬",
         layout="centered",
-        initial_sidebar_state="expanded",
+        initial_sidebar_state="auto",
     )
 
     # Initialize session state
