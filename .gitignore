@@ -1,3 +1,38 @@
+# Config files, but track example config files
+configs/*
+!configs/client.example.toml
+!configs/server.example.toml
+!configs/whisper.conf
+
+# Logs
+logs/*
+
+# TLS certs
+certs/*
+
+# Private keys
+# Note that this should sync with the PRIVATE_KEY_DIR in env.py
+keys/*
+
+# test coverage
+.coverage
+coverage.xml
+htmlcov/
+
+# Database files
+chat_server.db
+*.db
+
+# System files
+.DS_Store
+*.swp
+*~
+Thumbs.db
+desktop.ini
+._*
+.Spotlight-V100
+.Trashes
+
 # Python-generated files
 __pycache__/
 *.py[oc]

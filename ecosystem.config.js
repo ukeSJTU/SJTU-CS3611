@@ -1,0 +1,42 @@
+module.exports = {
+    apps: [
+        {
+            name: "whisper-server",
+            script: "./.venv/bin/python",
+            args: "-m src.server.main",
+            cwd: "/home/ecs-user/Projects/whisper",
+            env: {
+                PYTHONPATH: ".",
+                ENV: "production",
+            },
+            instances: 1,
+            exec_mode: "fork",
+            watch: false,
+            max_memory_restart: "1G",
+            error_file: "./logs/server-error.log",
+            out_file: "./logs/server-out.log",
+            log_file: "./logs/server-combined.log",
+            restart_delay: 1000,
+            autorestart: true,
+        },
+        {
+            name: "whisper-web-ui",
+            script: "./.venv/bin/python",
+            args: "-m streamlit run src/client/ui/web/main.py",
+            cwd: "/home/ecs-user/Projects/whisper",
+            env: {
+                PYTHONPATH: ".",
+                ENV: "production",
+            },
+            instances: 1,
+            exec_mode: "fork",
+            watch: false,
+            max_memory_restart: "512M",
+            error_file: "./logs/web-ui-error.log",
+            out_file: "./logs/web-ui-out.log",
+            log_file: "./logs/web-ui-combined.log",
+            restart_delay: 1000,
+            autorestart: true,
+        },
+    ],
+};
