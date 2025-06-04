@@ -27,8 +27,11 @@ from src.common.config import (
     load_client_config,
     load_server_config,
 )
-from src.common.env import DEFAULT_CLIENT_CONFIG_PATH, DEFAULT_SERVER_CONFIG_PATH
 from src.common.logger import logger, setup_logging
+
+# Define test-specific config paths
+TEST_CLIENT_CONFIG_PATH = "configs/client.test.toml"
+TEST_SERVER_CONFIG_PATH = "configs/server.test.toml"
 
 # Map of scenario names to scenario classes
 SCENARIO_MAP: Dict[str, Type[StressTestScenario]] = {
@@ -37,8 +40,6 @@ SCENARIO_MAP: Dict[str, Type[StressTestScenario]] = {
     "group_chat": GroupChatScenario,
     # Add more scenarios here as they are implemented
 }
-
-logger.info("foobar")
 
 
 def parse_arguments() -> argparse.Namespace:
@@ -59,28 +60,22 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument(
         "--config_file",
         type=str,
-        default=DEFAULT_CLIENT_CONFIG_PATH,
+        default=TEST_CLIENT_CONFIG_PATH,
         help="Path to client configuration file",
     )
 
-    # Server management options
-    parser.add_argument(
-        "--manage_server",
-        action="store_true",
-        default=True,
-        help="Start and manage server automatically for testing",
-    )
+    # Server configuration options
     parser.add_argument(
         "--server_config_file",
         type=str,
-        default=DEFAULT_SERVER_CONFIG_PATH,
-        help="Path to server configuration file (used when manage_server=True)",
+        default=TEST_SERVER_CONFIG_PATH,
+        help="Path to server configuration file",
     )
     parser.add_argument(
         "--server_script",
         type=str,
         default="src/server/main.py",
-        help="Path to server script to run (used when manage_server=True)",
+        help="Path to server script to run",
     )
 
     # Test parameters
@@ -231,6 +226,13 @@ async def wait_for_server_ready(host: str, port: int, timeout: int = 30) -> bool
         if is_server_running(host, port):
             logger.info(f"Server is ready on {host}:{port}")
             return True
+
+        # Log progress during waiting
+        if (time.time() - start_time) % 5 < 0.1:  # Log approximately every 5 seconds
+            logger.info(
+                f"Waiting for server to start on {host}:{port}... ({int(time.time() - start_time)}s elapsed)"
+            )
+
         await asyncio.sleep(1)
 
     logger.error(f"Server failed to start within {timeout} seconds")
@@ -238,15 +240,19 @@ async def wait_for_server_ready(host: str, port: int, timeout: int = 30) -> bool
 
 
 async def start_server(
-    server_config: ServerConfig, server_script: str, test_db_path: str
+    server_config: ServerConfig,
+    server_script: str,
+    test_db_path: str,
+    server_config_file: str,
 ) -> Optional[subprocess.Popen]:
     """
-    Start the server for testing.
+    Start the server for testing in a non-blocking way.
 
     Args:
         server_config: Server configuration
         server_script: Path to the server script
         test_db_path: Path to test database
+        server_config_file: Path to the server configuration file
 
     Returns:
         Server process or None if failed
@@ -268,37 +274,73 @@ async def start_server(
             logger.error(f"Server script not found: {script_path}")
             return None
 
-        # Start server with test database
+        # Start server using the config file
         cmd = [
             "python",
             str(script_path),
-            "--host",
-            server_config.server_host,
-            "--port",
-            str(server_config.server_port),
-            "--database",
-            test_db_path,
-            "--test_mode",
+            "--config_file",
+            server_config_file,
         ]
 
         # Set environment variables for test mode
         env = os.environ.copy()
-        env["DB_PATH"] = test_db_path
         env["TEST_MODE"] = "1"
 
+        logger.debug(f"Starting server with command: {' '.join(cmd)}")
+
+        # Start the server process in the background
         server_process = subprocess.Popen(
-            cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=env,
+            start_new_session=True,  # This creates a new process group to better isolate the server
         )
+
+        # Start a thread to log server output for debugging
+        def log_server_output(process):
+            while True:
+                stdout_line = process.stdout.readline() if process.stdout else ""
+                stderr_line = process.stderr.readline() if process.stderr else ""
+
+                if stdout_line:
+                    logger.debug(f"Server stdout: {stdout_line.strip()}")
+                if stderr_line:
+                    logger.error(f"Server stderr: {stderr_line.strip()}")
+
+                if not stdout_line and not stderr_line and process.poll() is not None:
+                    break
+
+        import threading
+
+        log_thread = threading.Thread(
+            target=log_server_output, args=(server_process,), daemon=True
+        )
+        log_thread.start()
 
         # Wait for server to be ready
         if await wait_for_server_ready(
-            server_config.server_host, server_config.server_port
+            server_config.server_host, server_config.server_port, timeout=45
         ):
             logger.info(f"Server started successfully (PID: {server_process.pid})")
             return server_process
         else:
             # Kill the process if it didn't start properly
-            server_process.terminate()
+            logger.error("Server failed to start within timeout period")
+            if server_process.poll() is None:  # If process is still running
+                server_process.terminate()
+                try:
+                    server_process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    server_process.kill()
+
+            # Check if there's any error output from the server
+            if server_process.stderr:
+                error_output = server_process.stderr.read()
+                if error_output:
+                    logger.error(f"Server error output: {error_output}")
+
             return None
 
     except Exception as e:
@@ -409,37 +451,44 @@ async def main() -> None:
         if args.server_port:
             client_config.server_port = args.server_port
 
-    # Start server if requested
+    # Always start the server according to the server config
     server_process = None
-    if args.manage_server:
-        try:
-            server_config = load_server_config(config_path=args.server_config_file)
+    try:
+        server_config = load_server_config(config_path=args.server_config_file)
 
-            # Apply command line overrides for server host/port if specified
-            if args.server_host:
-                server_config.server_host = args.server_host
-            if args.server_port:
-                server_config.server_port = args.server_port
+        # Apply command line overrides for server host/port if specified
+        if args.server_host:
+            server_config.server_host = args.server_host
+        if args.server_port:
+            server_config.server_port = args.server_port
 
-            # Update client config to match server config
-            client_config.server_host = server_config.server_host
-            client_config.server_port = server_config.server_port
+        # Update client config to match server config
+        client_config.server_host = server_config.server_host
+        client_config.server_port = server_config.server_port
 
-            # Start the server
-            server_process = await start_server(
-                server_config=server_config,
-                server_script=args.server_script,
-                test_db_path=args.test_db_path,
+        # Start the server in the background
+        server_process = await start_server(
+            server_config=server_config,
+            server_script=args.server_script,
+            test_db_path=args.test_db_path,
+            server_config_file=args.server_config_file,
+        )
+
+        if not server_process and not is_server_running(
+            client_config.server_host, client_config.server_port
+        ):
+            logger.error(
+                f"Could not start server and no server is running on {client_config.server_host}:{client_config.server_port}. Aborting."
             )
+            return
 
-            if not server_process:
-                logger.warning(
-                    "Could not start server, continuing with existing server if available"
-                )
-
-        except Exception as e:
-            logger.error(f"Failed to start server: {e}")
-            logger.warning("Continuing with existing server if available")
+    except Exception as e:
+        logger.error(f"Failed to start server: {e}")
+        if not is_server_running(client_config.server_host, client_config.server_port):
+            logger.error(
+                f"No server running on {client_config.server_host}:{client_config.server_port}. Aborting test."
+            )
+            return
 
     # Get the scenario class
     scenario_class = SCENARIO_MAP.get(args.scenario)
